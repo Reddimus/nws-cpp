@@ -20,7 +20,7 @@ by reproducible evidence:
   without redundant bloat.
 - **Documentation:** accurate, concise `README.md`, `CONTRIBUTING.md`,
   `CHANGELOG.md`, and runnable examples.
-- **Visual aids:** use Mermaid diagrams, SVGs, images, or terminal recordings
+- **Visual aids:** use images, videos, GIFs, SVGs, and Mermaid diagrams
   wherever they clarify architecture, request flows, or workflows as much as
   reasonably possible.
 - **Time/space complexity and performance:** measured JSON-LD/GeoJSON parse
