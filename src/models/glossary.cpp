@@ -11,7 +11,6 @@
 namespace nws {
 
 Result<void> deserialize_glossary_response(std::string_view body, GlossaryResponse& out) {
-	out = {};
 	return detail::deserialize_array_field(
 		body, "glossary", out.glossary, [](const glz::generic& node, GlossaryTerm& term) {
 			term.term = detail::get_string(node, "term");

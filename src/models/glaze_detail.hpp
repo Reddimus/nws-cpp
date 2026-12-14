@@ -124,22 +124,28 @@ template <typename Props, typename PopulateFeature>
 }
 
 template <typename Item, typename PopulateItem>
+void populate_array(const glz::generic* arr_node, std::vector<Item>& dst,
+					PopulateItem&& populate_item) {
+	if (arr_node == nullptr || !arr_node->is_array()) {
+		return;
+	}
+	const glz::generic::array_t& arr = arr_node->get_array();
+	dst.reserve(arr.size());
+	for (const glz::generic& elem : arr) {
+		Item item;
+		populate_item(elem, item);
+		dst.push_back(std::move(item));
+	}
+}
+
+template <typename Item, typename PopulateItem>
 [[nodiscard]] Result<void> deserialize_array_field(std::string_view body, const char* field,
 												   std::vector<Item>& out,
 												   PopulateItem&& populate_item) {
 	return deserialize_root(body, out, [&](const glz::generic& root, std::vector<Item>& dst) {
 		const glz::generic* arr_node =
 			root.is_array() ? &root : (field != nullptr ? find_array(root, field) : nullptr);
-		if (arr_node == nullptr) {
-			return;
-		}
-		const glz::generic::array_t& arr = arr_node->get_array();
-		dst.reserve(arr.size());
-		for (const glz::generic& elem : arr) {
-			Item item;
-			populate_item(elem, item);
-			dst.push_back(std::move(item));
-		}
+		populate_array(arr_node, dst, populate_item);
 	});
 }
 

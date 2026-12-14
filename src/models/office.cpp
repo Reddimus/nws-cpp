@@ -102,12 +102,27 @@ Result<void> deserialize_headline_collection(std::string_view body,
 }
 
 Result<void> deserialize_office_briefing(std::string_view body, OfficeBriefing& out) {
-	return detail::deserialize_root(body, out, populate_document_metadata);
+	return detail::deserialize_root(body, out, [](const glz::generic& root, OfficeBriefing& dst) {
+		const glz::generic* wrapped = detail::find_object(root, "briefing");
+		populate_document_metadata(wrapped != nullptr ? *wrapped : root, dst);
+	});
 }
 
 Result<void> deserialize_office_weather_stories(std::string_view body,
 												std::vector<OfficeWeatherStory>& out) {
-	return detail::deserialize_array_field(body, "@graph", out, populate_weather_story);
+	return detail::deserialize_root(
+		body, out, [](const glz::generic& root, std::vector<OfficeWeatherStory>& dst) {
+			const glz::generic* stories = nullptr;
+			if (root.is_array()) {
+				stories = &root;
+			} else if ((stories = detail::find_array(root, "stories")) == nullptr) {
+				stories = detail::find_array(root, "@graph");
+			}
+			if (stories == nullptr) {
+				return;
+			}
+			detail::populate_array(stories, dst, populate_weather_story);
+		});
 }
 
 } // namespace nws

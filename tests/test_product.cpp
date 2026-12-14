@@ -53,6 +53,14 @@ TEST(CliReport, RejectsEmpty) {
 	EXPECT_FALSE(parse_cli_product_text("").has_value());
 }
 
+TEST(CliReport, OverflowIntegerDoesNotFlipSign) {
+	const std::string text = "CDUS41 KOKX 161000\nCLINYC\nCLIMATE SUMMARY FOR MAY 16 2026\n"
+							 "TEMPERATURE (F)\n  MAXIMUM -999999999999999\n";
+	Result<CliReport> r = parse_cli_product_text(text);
+	ASSERT_TRUE(r.has_value());
+	EXPECT_FALSE(r->tmax_f.has_value());
+}
+
 // CF6 sample modelled on the live `api.weather.gov` `CF6ATL` product format
 // (May 2026). Verifies the fixed-width tabular parser branch.
 constexpr const char* kCf6 =

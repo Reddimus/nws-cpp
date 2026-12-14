@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <glaze/json/generic.hpp>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -246,10 +247,16 @@ NWSClient::NWSClient(NWSClient&&) noexcept = default;
 NWSClient& NWSClient::operator=(NWSClient&&) noexcept = default;
 
 HttpClient& NWSClient::http_client() {
+	if (!impl_) {
+		throw std::logic_error("NWSClient has been moved from");
+	}
 	return impl_->http;
 }
 
 const HttpClient& NWSClient::http_client() const {
+	if (!impl_) {
+		throw std::logic_error("NWSClient has been moved from");
+	}
 	return impl_->http;
 }
 
@@ -261,6 +268,11 @@ Result<AlertCollectionResponse> NWSClient::get_alerts(const GetAlertsParams& par
 }
 
 Result<AlertCollectionResponse> NWSClient::get_active_alerts(const GetAlertsParams& params) {
+	if (params.active.has_value() || params.start.has_value() || params.end.has_value() ||
+		params.limit.has_value() || params.cursor.has_value()) {
+		return std::unexpected(Error::invalid_request(
+			"GET /alerts/active does not support active, start, end, limit, or cursor parameters"));
+	}
 	return Impl::fetch_decoded<AlertCollectionResponse>(
 		impl_.get(), "/alerts/active" + alerts_query(params), deserialize_alert_collection);
 }
@@ -719,6 +731,10 @@ Result<ZoneCollectionResponse> NWSClient::get_zones(const GetZonesParams& params
 
 Result<ObservationCollectionResponse>
 NWSClient::get_zone_observations(const std::string& zone_id, const GetObservationsParams& params) {
+	if (params.cursor.has_value()) {
+		return std::unexpected(Error::invalid_request(
+			"GET /zones/forecast/{zoneId}/observations does not support cursor"));
+	}
 	const std::string path =
 		"/zones/forecast/" + enc(zone_id) + "/observations" + observations_query(params);
 	return Impl::fetch_decoded<ObservationCollectionResponse>(impl_.get(), path,

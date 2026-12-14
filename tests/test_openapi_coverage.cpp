@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -49,8 +50,15 @@ TEST(OpenApiCoverage, AlertsAllEightOperations) {
 	params.area = std::vector<std::string>{"TX", "OK"};
 	params.limit = 5;
 
+	nws::GetAlertsParams active_params;
+	active_params.region_type = "land";
+	active_params.area = std::vector<std::string>{"TX", "OK"};
+
 	ASSERT_TRUE(client.get_alerts(params));
-	ASSERT_TRUE(client.get_active_alerts(params));
+	ASSERT_TRUE(client.get_active_alerts(active_params));
+	const nws::Result<nws::AlertCollectionResponse> bad_active = client.get_active_alerts(params);
+	ASSERT_FALSE(bad_active);
+	EXPECT_EQ(bad_active.error().code, nws::ErrorCode::InvalidRequest);
 	ASSERT_TRUE(client.get_active_alerts_by_area("TX"));
 	const nws::Result<nws::AlertActiveCount> count = client.get_active_alert_count();
 	ASSERT_TRUE(count);
@@ -215,7 +223,7 @@ TEST(OpenApiCoverage, OfficesAllEightOperations) {
 		if (req.target == "/offices/EWX/briefing") {
 			return http_response(
 				"200 OK",
-				R"({"id":"b1","title":"Severe Outlook","priority":true,"download":"/offices/EWX/briefing/download/b1"})");
+				R"({"@context":{"@version":"1.1"},"briefing":{"id":"b1","title":"Severe Outlook","priority":true,"download":"/offices/EWX/briefing/download/b1"}})");
 		}
 		if (req.target.find("/briefing/download/") != std::string::npos) {
 			return http_response("200 OK", "%PDF-1.7", "Content-Type: application/pdf\r\n");
@@ -229,7 +237,7 @@ TEST(OpenApiCoverage, OfficesAllEightOperations) {
 		if (req.target == "/offices/EWX/weatherstories") {
 			return http_response(
 				"200 OK",
-				R"([{"id":"w1","title":"Cold Front","altText":"Map","order":1,"priority":false}])");
+				R"({"@context":{"@version":"1.1"},"stories":[{"id":"w1","title":"Cold Front","altText":"Map","order":1,"priority":false}]})");
 		}
 		return http_response("200 OK", "IMG", "Content-Type: image/png\r\n");
 	}};
@@ -264,6 +272,11 @@ TEST(OpenApiCoverage, OfficesAllEightOperations) {
 	ASSERT_EQ(stories->size(), 1u);
 	EXPECT_EQ((*stories)[0].alt_text, "Map");
 	EXPECT_EQ((*stories)[0].order, 1);
+
+	nws::OfficeBriefing empty_briefing;
+	ASSERT_TRUE(nws::deserialize_office_briefing(
+		R"({"@context":{"@version":"1.1"},"briefing":null})", empty_briefing));
+	EXPECT_TRUE(empty_briefing.id.empty());
 
 	const nws::Result<nws::RawResponse> img =
 		client.download_office_weather_story_image("EWX", "img1");
@@ -319,10 +332,11 @@ TEST(OpenApiCoverage, ProductsAllNineOperations) {
 TEST(OpenApiCoverage, RadarAndRadioAllElevenOperations) {
 	LoopbackServer server{[](const LoopbackRequest& req) {
 		if (req.target.starts_with("/radar/servers/rds1")) {
-			return http_response("200 OK", R"({"id":"rds1","host":"rds1.nws"})");
+			return http_response("200 OK", R"({"id":"rds1","reportingHost":"rds1-rpt.nws"})");
 		}
 		if (req.target.starts_with("/radar/servers")) {
-			return http_response("200 OK", R"({"@graph":[{"id":"rds1","host":"rds1.nws"}]})");
+			return http_response("200 OK",
+								 R"({"@graph":[{"id":"rds1","ingestHost":"rds1-in.nws"}]})");
 		}
 		if (req.target.starts_with("/radar/stations/KEWX/alarms")) {
 			return http_response("200 OK", R"({"@graph":[]})");
@@ -348,7 +362,11 @@ TEST(OpenApiCoverage, RadarAndRadioAllElevenOperations) {
 		client.get_radar_servers("ldm1");
 	ASSERT_TRUE(servers);
 	ASSERT_EQ(servers->size(), 1u);
-	ASSERT_TRUE(client.get_radar_server("rds1", "ldm1"));
+	EXPECT_EQ((*servers)[0].host, "rds1-in.nws");
+	const nws::Result<nws::RadarServerProperties> server_info =
+		client.get_radar_server("rds1", "ldm1");
+	ASSERT_TRUE(server_info);
+	EXPECT_EQ(server_info->host, "rds1-rpt.nws");
 	ASSERT_TRUE(client.get_radar_spgds("2026-01-01/PT1H"));
 	ASSERT_TRUE(client.get_radar_stations(
 		{.station_type = std::vector<std::string>{"WSR-88D"}, .host = "rds1"}));
@@ -373,7 +391,9 @@ TEST(OpenApiCoverage, StationsTafsAndZonesAllFourteenOperations) {
 			return http_response("200 OK", R"({"@graph":[]})");
 		}
 		if (req.target.ends_with("/forecast")) {
-			return http_response("200 OK", R"({"properties":{"zone":["TXZ192"],"periods":[]}})");
+			return http_response(
+				"200 OK",
+				R"({"properties":{"zone":"https://api.weather.gov/zones/forecast/TXZ192","periods":[]}})");
 		}
 		if (req.target.starts_with("/zones/forecast/TXZ192/observations")) {
 			return http_response("200 OK", R"({"features":[]})");
@@ -415,10 +435,18 @@ TEST(OpenApiCoverage, StationsTafsAndZonesAllFourteenOperations) {
 	ASSERT_TRUE(
 		client.get_zones({.area = std::vector<std::string>{"TX"}, .include_geometry = false}));
 	ASSERT_TRUE(client.get_zone_observations("TXZ192", {.limit = 3}));
+	const nws::Result<nws::ObservationCollectionResponse> bad_zone_obs =
+		client.get_zone_observations("TXZ192", {.cursor = "unsupported"});
+	ASSERT_FALSE(bad_zone_obs);
+	EXPECT_EQ(bad_zone_obs.error().code, nws::ErrorCode::InvalidRequest);
 	ASSERT_TRUE(client.get_zone_stations("TXZ192", {.limit = 3, .cursor = "next"}));
 	ASSERT_TRUE(client.get_zones_by_type("forecast", {.limit = 3}));
 	ASSERT_TRUE(client.get_zone("forecast", "TXZ192", "2026-01-01T00:00:00Z"));
-	ASSERT_TRUE(client.get_zone_forecast("forecast", "TXZ192"));
+	const nws::Result<nws::ZoneForecastProperties> zone_forecast =
+		client.get_zone_forecast("forecast", "TXZ192");
+	ASSERT_TRUE(zone_forecast);
+	ASSERT_EQ(zone_forecast->zone.size(), 1u);
+	EXPECT_EQ(zone_forecast->zone[0], "https://api.weather.gov/zones/forecast/TXZ192");
 	ASSERT_TRUE(client.get_zone_radio("forecast", "TXZ192"));
 
 	const std::vector<LoopbackRequest> reqs = server.requests();
@@ -442,6 +470,9 @@ TEST(OpenApiCoverage, RawJsonLdEndpointsValidateJsonAndMovedFromClientFailsClean
 	const nws::Result<nws::RawResponse> after_move = client.get_radio_transmitters();
 	ASSERT_FALSE(after_move);
 	EXPECT_EQ(after_move.error().code, nws::ErrorCode::InvalidRequest);
+	EXPECT_THROW((void)client.http_client(), std::logic_error);
+	const nws::NWSClient& const_moved = client;
+	EXPECT_THROW((void)const_moved.http_client(), std::logic_error);
 }
 
 } // namespace

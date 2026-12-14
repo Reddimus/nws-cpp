@@ -39,6 +39,9 @@ enum class UnitSystem : std::uint8_t { US, SI };
 
 /// Query filters for `/alerts` and `/alerts/active`.
 /// String-valued multi-select filters also accept comma-separated alternatives.
+/// @note `/alerts/active` does not support `active`, `start`, `end`, `limit`, or
+///       `cursor`; `get_active_alerts()` rejects requests setting those fields
+///       with ErrorCode::InvalidRequest.
 struct GetAlertsParams {
 	std::optional<std::vector<std::string>> status;
 	std::optional<std::string> message_type;
@@ -61,6 +64,9 @@ struct GetAlertsParams {
 
 /// Query filters for observation listings (`/stations/{id}/observations`,
 /// `/zones/forecast/{zoneId}/observations`).
+/// @note `/zones/forecast/{zoneId}/observations` does not support `cursor`;
+///       `get_zone_observations()` rejects requests setting `cursor` with
+///       ErrorCode::InvalidRequest.
 struct GetObservationsParams {
 	std::optional<std::string> start;
 	std::optional<std::string> end;
@@ -479,8 +485,10 @@ public:
 	[[nodiscard]] Result<ObservationResponse> get_current_weather(double latitude,
 																  double longitude);
 
-	/// Access the underlying HTTP client
+	/// Access the underlying HTTP client.
+	/// @pre This client has not been moved from (`std::logic_error` thrown otherwise).
 	[[nodiscard]] HttpClient& http_client();
+	/// @copydoc http_client()
 	[[nodiscard]] const HttpClient& http_client() const;
 
 private:

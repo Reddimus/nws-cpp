@@ -75,6 +75,7 @@ std::optional<double> first_int(std::string_view s) {
 			if (r.ec == std::errc{}) {
 				return static_cast<double>(v);
 			}
+			i = j - 1;
 		}
 	}
 	return std::nullopt;

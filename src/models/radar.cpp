@@ -46,6 +46,12 @@ void populate_radar_station_feature(const glz::generic& root, RadarStationFeatur
 void populate_radar_server(const glz::generic& root, RadarServerProperties& out) {
 	out.id = detail::get_string(root, "id");
 	out.host = detail::get_string(root, "host");
+	if (out.host.empty()) {
+		out.host = detail::get_string(root, "reportingHost");
+	}
+	if (out.host.empty()) {
+		out.host = detail::get_string(root, "ingestHost");
+	}
 }
 
 } // namespace

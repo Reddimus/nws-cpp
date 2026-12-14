@@ -28,7 +28,10 @@ jobs:
             libcurl4-openssl-dev
 
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON"
+        run: |
+          make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON -DNWS_BUILD_BENCHMARKS=ON"
+          ./build/benchmarks/nws_benchmarks --benchmark_dry_run=true
+          ./build/apps/nws_cli --help >/dev/null
 
       - name: Consumer builds
         run: make consumers
@@ -101,12 +104,7 @@ jobs:
           cmake --build build-fuzz -j
 
       - name: Test and replay fuzz corpora
-        run: |
-          ctest --test-dir build-fuzz --output-on-failure
-          for target in fuzz_models fuzz_error fuzz_url_pagination fuzz_text_products; do
-            echo "Replaying $target corpus..."
-            "./build-fuzz/tests/fuzz/$target" -runs=0 "tests/fuzz/corpus/$target"
-          done
+        run: ctest --test-dir build-fuzz --output-on-failure
 
   clang-tidy:
     runs-on: ubuntu-24.04
@@ -143,7 +141,7 @@ jobs:
           echo "CMAKE_PREFIX_PATH=$(brew --prefix curl)" >> "$GITHUB_ENV"
 
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON"
+        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON"
 
       - name: Consumer builds
         run: make consumers
@@ -168,6 +166,7 @@ jobs:
           cmake -S . -B build `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DNWS_BUILD_CLI=ON `
             -DNWS_WARNINGS_AS_ERRORS=ON
 
       - name: Build

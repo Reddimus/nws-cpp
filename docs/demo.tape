@@ -12,7 +12,7 @@ Set Theme "Catppuccin Mocha"
 Hide
 Type "export PS1='$ '"
 Enter
-Type 'export PATH="$PWD/build-bench/apps:$PATH"'
+Type 'export PATH="$PWD/build/apps:$PATH"'
 Enter
 Type "clear"
 Enter

@@ -1,5 +1,6 @@
 #include "nws/nws.hpp"
 
+#include <charconv>
 #include <cstdlib>
 #include <exception>
 #include <format>
@@ -7,9 +8,44 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
+
+std::optional<std::string> get_env_var(const char* name) {
+#if defined(_WIN32)
+	char* raw = nullptr;
+	std::size_t len = 0;
+	if (_dupenv_s(&raw, &len, name) != 0 || raw == nullptr) {
+		return std::nullopt;
+	}
+	std::string value(raw);
+	std::free(raw);
+	if (value.empty()) {
+		return std::nullopt;
+	}
+	return value;
+#else
+	const char* raw = std::getenv(name);
+	if (raw == nullptr || raw[0] == '\0') {
+		return std::nullopt;
+	}
+	return std::string(raw);
+#endif
+}
+
+std::optional<std::size_t> parse_positive_count(std::string_view text) {
+	if (text.empty()) {
+		return std::nullopt;
+	}
+	std::size_t value = 0;
+	const std::from_chars_result r = std::from_chars(text.data(), text.data() + text.size(), value);
+	if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || value == 0) {
+		return std::nullopt;
+	}
+	return value;
+}
 
 void print_usage() {
 	std::cout << "nws_cli - National Weather Service command-line tool\n\n"
@@ -28,9 +64,8 @@ void print_usage() {
 nws::NWSClient make_client(const std::string& base_url) {
 	nws::NWSClient::Config config;
 	config.http.base_url = base_url;
-	const char* env_ua = std::getenv("NWS_USER_AGENT");
-	config.http.user_agent =
-		(env_ua != nullptr && env_ua[0] != '\0') ? env_ua : "(nws-cpp-cli, nws-cpp@example.com)";
+	const std::optional<std::string> env_ua = get_env_var("NWS_USER_AGENT");
+	config.http.user_agent = env_ua.value_or("(nws-cpp-cli, nws-cpp@example.com)");
 	return nws::NWSClient(std::move(config));
 }
 
@@ -81,11 +116,22 @@ int cmd_current(nws::NWSClient& client, double lat, double lon) {
 	std::cout << "Station: " << obs->properties.station_id << " (" << obs->properties.station_name
 			  << ")\n";
 	if (obs->properties.temperature.has_value()) {
+		const nws::QuantitativeValue temp_c =
+			obs->properties.temperature.unit == nws::Unit::DegC
+				? obs->properties.temperature
+				: obs->properties.temperature.converted_to(nws::Unit::DegC);
 		const nws::QuantitativeValue temp_f =
-			obs->properties.temperature.converted_to(nws::Unit::DegF);
-		std::cout << std::format("Temperature: {:.1f} C", *obs->properties.temperature.value);
-		if (temp_f.has_value()) {
-			std::cout << std::format(" ({:.1f} F)", *temp_f.value);
+			obs->properties.temperature.unit == nws::Unit::DegF
+				? obs->properties.temperature
+				: obs->properties.temperature.converted_to(nws::Unit::DegF);
+		if (temp_c.has_value()) {
+			std::cout << std::format("Temperature: {:.1f} C", *temp_c.value);
+			if (temp_f.has_value()) {
+				std::cout << std::format(" ({:.1f} F)", *temp_f.value);
+			}
+		} else {
+			std::cout << std::format("Temperature: {:.1f} {}", *obs->properties.temperature.value,
+									 nws::to_string(obs->properties.temperature.unit));
 		}
 		std::cout << '\n';
 	}
@@ -147,15 +193,54 @@ int main(int argc, char** argv) {
 
 	for (int i = 2; i < argc; ++i) {
 		const std::string_view arg = argv[i];
-		if (arg == "--base-url" && i + 1 < argc) {
-			base_url = argv[++i];
-		} else if (arg == "--units" && i + 1 < argc) {
-			const std::string_view u = argv[++i];
-			units = (u == "si" || u == "SI") ? nws::UnitSystem::SI : nws::UnitSystem::US;
-		} else if (arg == "--periods" && i + 1 < argc) {
-			periods = static_cast<std::size_t>(std::strtoull(argv[++i], nullptr, 10));
-		} else if (arg == "--limit" && i + 1 < argc) {
-			limit = static_cast<std::size_t>(std::strtoull(argv[++i], nullptr, 10));
+		if (arg == "--help" || arg == "-h") {
+			print_usage();
+			return 0;
+		}
+		auto require_value = [&](std::string_view flag) -> std::optional<std::string_view> {
+			if (i + 1 >= argc) {
+				std::cerr << "Missing value for " << flag << '\n';
+				return std::nullopt;
+			}
+			return std::string_view(argv[++i]);
+		};
+		if (arg == "--base-url") {
+			const std::optional<std::string_view> val = require_value(arg);
+			if (!val || val->empty()) {
+				return 1;
+			}
+			base_url = std::string(*val);
+		} else if (arg == "--units") {
+			const std::optional<std::string_view> val = require_value(arg);
+			if (!val) {
+				return 1;
+			}
+			if (*val == "si" || *val == "SI") {
+				units = nws::UnitSystem::SI;
+			} else if (*val == "us" || *val == "US") {
+				units = nws::UnitSystem::US;
+			} else {
+				std::cerr << "Invalid --units value '" << *val << "' (expected us or si)\n";
+				return 1;
+			}
+		} else if (arg == "--periods") {
+			const std::optional<std::string_view> val = require_value(arg);
+			const std::optional<std::size_t> parsed =
+				val ? parse_positive_count(*val) : std::nullopt;
+			if (!parsed) {
+				std::cerr << "Invalid --periods value (expected positive integer)\n";
+				return 1;
+			}
+			periods = *parsed;
+		} else if (arg == "--limit") {
+			const std::optional<std::string_view> val = require_value(arg);
+			const std::optional<std::size_t> parsed =
+				val ? parse_positive_count(*val) : std::nullopt;
+			if (!parsed) {
+				std::cerr << "Invalid --limit value (expected positive integer)\n";
+				return 1;
+			}
+			limit = *parsed;
 		} else {
 			positional.emplace_back(arg);
 		}

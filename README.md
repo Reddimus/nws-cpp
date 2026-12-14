@@ -199,7 +199,7 @@ FetchContent_MakeAvailable(nws-cpp)
 target_link_libraries(myapp PRIVATE nws::nws)
 ```
 
-**vcpkg / Homebrew scaffolding:** Manifest and port files are provided in [`vcpkg.json`](vcpkg.json), [`ports/nws-cpp/`](ports/nws-cpp/), [`versions/`](versions/), and [`Formula/nws-cpp.rb`](Formula/nws-cpp.rb).
+**vcpkg / Homebrew scaffolding:** Manifest and local filesystem-registry scaffolding files are provided in [`vcpkg.json`](vcpkg.json), [`ports/nws-cpp/`](ports/nws-cpp/), [`versions/`](versions/), and [`Formula/nws-cpp.rb`](Formula/nws-cpp.rb) (release archive hashes are populated after tagging).
 
 ## Examples
 

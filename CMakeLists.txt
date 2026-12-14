@@ -23,9 +23,13 @@ option(NWS_ENABLE_THREAD_SANITIZER "Enable ThreadSanitizer" OFF)
 option(NWS_ENABLE_COVERAGE "Enable code coverage instrumentation (gcov)" OFF)
 option(NWS_WARNINGS_AS_ERRORS "Treat warnings as errors on project targets" OFF)
 
-# Validate mutually exclusive sanitizer and fuzzer combinations
+# Validate mutually exclusive sanitizer, benchmark, and fuzzer combinations
 if(NWS_ENABLE_SANITIZERS AND NWS_ENABLE_THREAD_SANITIZER)
     message(FATAL_ERROR "NWS_ENABLE_SANITIZERS and NWS_ENABLE_THREAD_SANITIZER cannot be enabled together.")
+endif()
+
+if(NWS_BUILD_BENCHMARKS AND (NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER))
+    message(FATAL_ERROR "NWS_BUILD_BENCHMARKS cannot be combined with sanitizers.")
 endif()
 
 if(NWS_BUILD_FUZZERS)
@@ -191,8 +195,8 @@ if(NWS_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()
 
-# Install targets (guarded against instrumented sanitizer/fuzzer builds)
-if(NWS_BUILD_FUZZERS OR NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER)
+# Install targets (guarded against instrumented sanitizer/fuzzer/coverage builds)
+if(NWS_BUILD_FUZZERS OR NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER OR NWS_ENABLE_COVERAGE)
     install(CODE "message(FATAL_ERROR \"Installing an instrumented build is not supported.\")")
 else()
     set(NWS_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/nws")

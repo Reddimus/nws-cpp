@@ -42,7 +42,8 @@ class NwsCpp < Formula
     CPP
     system ENV.cxx, "-std=c++23", "smoke.cpp",
            "-I#{include}", "-L#{lib}",
-           "-lnws_api", "-lnws_models", "-lnws_http", "-lnws_core", "-lcurl",
+           "-lnws_api", "-lnws_models", "-lnws_http", "-lnws_core",
+           "-L#{Formula["curl"].opt_lib}", "-lcurl",
            "-o", "smoke"
     system "./smoke"
   end

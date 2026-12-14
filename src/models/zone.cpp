@@ -47,18 +47,15 @@ Result<void> deserialize_zone_forecast(std::string_view body, ZoneForecastProper
 			const glz::generic* props = detail::find_object(root, "properties");
 			const glz::generic& target = props != nullptr ? *props : root;
 			dst.zone = detail::get_string_array(target, "zone");
+			if (dst.zone.empty()) {
+				std::string single = detail::get_string(target, "zone");
+				if (!single.empty()) {
+					dst.zone.push_back(std::move(single));
+				}
+			}
 
 			const glz::generic* periods = detail::find_array(target, "periods");
-			if (periods == nullptr) {
-				return;
-			}
-			const glz::generic::array_t& arr = periods->get_array();
-			dst.periods.reserve(arr.size());
-			for (const glz::generic& period_json : arr) {
-				ZoneForecastPeriod period;
-				populate_zone_forecast_period(period_json, period);
-				dst.periods.push_back(std::move(period));
-			}
+			detail::populate_array(periods, dst.periods, populate_zone_forecast_period);
 		});
 }
 
