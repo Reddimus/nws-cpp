@@ -6,28 +6,9 @@
 /// @brief Internal Glaze AST-walk helpers shared across nws-cpp model TUs
 ///
 /// NOT a public API. Lives under `src/models/` (NOT under `include/`) so it
-/// is never installed; downstream consumers (kalshi-trader, polymarket-trader)
-/// cannot accidentally depend on these symbols. They exist only so the
-/// individual model translation units can reuse small primitives like
-/// null-safe string/int/double extraction and the GeoJSON-variant geometry
-/// walk without duplicating the logic 13 times.
-///
-/// Why glz::generic instead of pure compile-time meta:
-///
-///   1. The NWS payload mixes JSON-LD keys ("@id", "@type") with regular
-///      keys; glz::meta tolerates this but generic walking is uniform.
-///   2. Several response shapes have a polymorphic geometry block
-///      (Point | Polygon | null), expressed as std::variant in C++. Glaze
-///      can do tagged variants but the geometry has no discriminator field
-///      in the parent — only `"type"` inside the geometry object itself.
-///      Walking via generic is the simplest path.
-///   3. ForecastPeriod.windSpeed is sometimes a string ("10 to 15 mph")
-///      and sometimes a QuantitativeValue object; generic-walk lets us
-///      handle both shapes in one place.
-///   4. The pre-migration null-safety guarantees (every field defaults
-///      on null) compose naturally over a generic walk.
-///
-/// Parse-throughput guard: tests/parse_benchmark.cpp.
+/// is never installed. Individual model translation units reuse these small
+/// primitives for null-safe field extraction, GeoJSON features/collections,
+/// and JSON-LD `@graph` arrays without duplicating parse boilerplate.
 
 #include "nws/error.hpp"
 #include "nws/geo.hpp"
@@ -39,24 +20,20 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace nws::detail {
 
 // ===== Primitive null-safe extractors =====
-//
-// Each returns a sensible default if the key is missing OR the JSON value
-// is null OR the type doesn't match. This preserves the pre-migration
-// `json_string()` / `json_int()` semantics exactly.
 
 [[nodiscard]] std::string get_string(const glz::generic& obj, const char* key);
+[[nodiscard]] std::string get_string_or_int(const glz::generic& obj, const char* key);
 [[nodiscard]] std::int32_t get_int(const glz::generic& obj, const char* key, std::int32_t def = 0);
 [[nodiscard]] std::optional<double> get_optional_double(const glz::generic& obj, const char* key);
 [[nodiscard]] std::optional<std::string> get_optional_string(const glz::generic& obj,
 															 const char* key);
 [[nodiscard]] bool get_bool(const glz::generic& obj, const char* key, bool def = false);
-
-// Vector of strings (null-safe; missing key or non-array yields empty)
 [[nodiscard]] std::vector<std::string> get_string_array(const glz::generic& obj, const char* key);
 
 /// Returns the child object stored at `key`, or nullptr if missing/non-object/null.
@@ -68,8 +45,10 @@ namespace nws::detail {
 // ===== Domain-specific extractors =====
 
 /// Parse a QuantitativeValue node into qv. Tolerates null and missing keys.
-/// If `node` is null/empty, leaves `qv` in its default-constructed state.
 void parse_quantitative_value(const glz::generic& node, QuantitativeValue& qv);
+
+/// Look up `key` as an object and parse it into `qv` if present.
+void parse_qv_field(const glz::generic& obj, const char* key, QuantitativeValue& qv);
 
 /// Parse a GeoJSON Point geometry (object with "coordinates":[lon,lat]
 /// OR a bare [lon,lat] array). Returns nullopt if neither form matches.
@@ -79,8 +58,95 @@ void parse_quantitative_value(const glz::generic& node, QuantitativeValue& qv);
 /// when the node is null or unknown.
 [[nodiscard]] Geometry parse_geometry(const glz::generic& node);
 
-/// Parse the top-level body string into a glz::generic root. Returns a
-/// human-readable parse-error on malformed JSON.
+/// Parse the top-level body string into a glz::generic root.
 [[nodiscard]] Result<glz::generic> parse_root(std::string_view body);
+
+// ===== Generic envelope deserializers =====
+
+template <typename T, typename Populate>
+[[nodiscard]] Result<void> deserialize_root(std::string_view body, T& out, Populate&& populate) {
+	Result<glz::generic> root = parse_root(body);
+	if (!root) {
+		return std::unexpected(root.error());
+	}
+	out = {};
+	populate(*root, out);
+	return {};
+}
+
+template <typename Props, typename PopulateProps>
+void populate_feature(const glz::generic& node, GeoJsonFeature<Props>& out,
+					  PopulateProps&& populate_props) {
+	out.id = get_string(node, "id");
+	std::string type = get_string(node, "type");
+	out.type = type.empty() ? "Feature" : std::move(type);
+
+	const glz::generic* geom = find_object(node, "geometry");
+	if (geom != nullptr) {
+		out.geometry = parse_geometry(*geom);
+	}
+
+	const glz::generic* props = find_object(node, "properties");
+	if (props != nullptr) {
+		populate_props(*props, out.properties);
+	}
+}
+
+template <typename Props, typename PopulateProps>
+[[nodiscard]] Result<void> deserialize_feature(std::string_view body, GeoJsonFeature<Props>& out,
+											   PopulateProps&& populate_props) {
+	return deserialize_root(body, out, [&](const glz::generic& root, GeoJsonFeature<Props>& dst) {
+		populate_feature(root, dst, populate_props);
+	});
+}
+
+template <typename Props, typename PopulateFeature>
+[[nodiscard]] Result<void> deserialize_feature_collection(std::string_view body,
+														  GeoJsonFeatureCollection<Props>& out,
+														  PopulateFeature&& populate_feat) {
+	return deserialize_root(body, out,
+							[&](const glz::generic& root, GeoJsonFeatureCollection<Props>& dst) {
+								std::string type = get_string(root, "type");
+								dst.type = type.empty() ? "FeatureCollection" : std::move(type);
+
+								const glz::generic* features = find_array(root, "features");
+								if (features == nullptr) {
+									return;
+								}
+								const glz::generic::array_t& arr = features->get_array();
+								dst.features.reserve(arr.size());
+								for (const glz::generic& feat : arr) {
+									GeoJsonFeature<Props> item;
+									populate_feat(feat, item);
+									dst.features.push_back(std::move(item));
+								}
+							});
+}
+
+template <typename Item, typename PopulateItem>
+void populate_array(const glz::generic* arr_node, std::vector<Item>& dst,
+					PopulateItem&& populate_item) {
+	if (arr_node == nullptr || !arr_node->is_array()) {
+		return;
+	}
+	const glz::generic::array_t& arr = arr_node->get_array();
+	dst.reserve(arr.size());
+	for (const glz::generic& elem : arr) {
+		Item item;
+		populate_item(elem, item);
+		dst.push_back(std::move(item));
+	}
+}
+
+template <typename Item, typename PopulateItem>
+[[nodiscard]] Result<void> deserialize_array_field(std::string_view body, const char* field,
+												   std::vector<Item>& out,
+												   PopulateItem&& populate_item) {
+	return deserialize_root(body, out, [&](const glz::generic& root, std::vector<Item>& dst) {
+		const glz::generic* arr_node =
+			root.is_array() ? &root : (field != nullptr ? find_array(root, field) : nullptr);
+		populate_array(arr_node, dst, populate_item);
+	});
+}
 
 } // namespace nws::detail

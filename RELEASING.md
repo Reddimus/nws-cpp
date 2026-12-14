@@ -25,7 +25,7 @@ by reproducible evidence:
   reasonably possible.
 - **Time/space complexity and performance:** measured JSON-LD/GeoJSON parse
   throughput, allocation bounds, and request latency under realistic payloads.
-- **UI/UX, animations, and visual fidelity** *(where applicable to generated
+- **UI/UX, animations, and visual fidelity** *(where applicable to API reference
   docs or CLI/example output)*: clear hierarchy, scannable layout, and readable
   presentation.
 - **User and contributor friendliness:** clear onboarding for both
@@ -54,16 +54,20 @@ blind spots do not accumulate across releases.
    npx --yes markdownlint-cli2 "**/*.md"
    ```
 
-2. Confirm `CMakeLists.txt` `PROJECT_VERSION` matches `X.Y.Z` and
-   `CHANGELOG.md` contains a populated `## [X.Y.Z]` section.
+2. Confirm `CMakeLists.txt` `PROJECT_VERSION`, `docs/Doxyfile` `PROJECT_NUMBER`,
+   `vcpkg.json`, `ports/nws-cpp/vcpkg.json`, and `Formula/nws-cpp.rb` URLs match
+   `X.Y.Z`, and confirm `CHANGELOG.md` contains a populated `## [X.Y.Z]` section.
 3. Merge the release preparation pull request to the default branch and confirm
    CI passes on Linux, macOS, and Windows.
 4. Tag and push `vX.Y.Z`:
 
    ```sh
-   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git tag -s vX.Y.Z -m "Release X.Y.Z"
    git push origin vX.Y.Z
    ```
 
-5. Verify `.github/workflows/release.yml` publishes the GitHub Release with the
-   expected notes.
+5. Populate the `vX.Y.Z` source archive SHA-256/SHA-512 checksums in
+   `Formula/nws-cpp.rb`, `ports/nws-cpp/portfile.cmake`, and `versions/` via a
+   post-tag follow-up pull request.
+6. Verify `.github/workflows/release.yml` publishes the GitHub Release with the
+   expected notes and `docs.yml` deploys the updated API reference.

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">nws-cpp Layered SDK Architecture</title>
+  <desc id="desc">Layered static library architecture from nws_core through nws_http and nws_models to nws_api and the public nws::nws interface target.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .h1 { font: 700 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #f8fafc; }
+      .sub { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #94a3b8; }
+      .box-title { font: 700 14px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #f8fafc; }
+      .box-desc { font: 400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #cbd5e1; }
+      .badge { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #0f172a; }
+      .edge-label { font: 500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #94a3b8; }
+    </style>
+  </defs>
+
+  <rect width="920" height="340" rx="14" fill="url(#bg)"/>
+  <rect x="24" y="20" width="872" height="3" rx="1.5" fill="url(#accent)"/>
+  <text x="28" y="48" class="h1">nws-cpp v0.5.0 — Layered C++23 Architecture</text>
+  <text x="28" y="67" class="sub">Zero leaked JSON headers · Pimpl ABI isolation · 69/69 api.weather.gov OpenAPI operations</text>
+
+  <!-- nws_core -->
+  <rect x="28" y="128" width="185" height="114" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8"/>
+  <rect x="40" y="138" width="66" height="18" rx="4" fill="#38bdf8"/>
+  <text x="48" y="151" class="badge">STATIC</text>
+  <text x="40" y="176" class="box-title">nws_core</text>
+  <text x="40" y="196" class="box-desc">Error (RFC 7807)</text>
+  <text x="40" y="212" class="box-desc">RateLimiter &amp; RetryPolicy</text>
+  <text x="40" y="228" class="box-desc">WMO Units &amp; LruCache</text>
+
+  <!-- nws_http -->
+  <rect x="268" y="88" width="195" height="94" rx="10" fill="#1e293b" stroke="#22d3ee" stroke-width="1.8"/>
+  <rect x="280" y="98" width="66" height="18" rx="4" fill="#22d3ee"/>
+  <text x="288" y="111" class="badge">STATIC</text>
+  <text x="280" y="136" class="box-title">nws_http</text>
+  <text x="280" y="155" class="box-desc">HttpClient (Pimpl + libcurl)</text>
+  <text x="280" y="171" class="box-desc">Bounded bodies &amp; TLS checks</text>
+
+  <!-- nws_models -->
+  <rect x="268" y="204" width="195" height="106" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="1.8"/>
+  <rect x="280" y="214" width="66" height="18" rx="4" fill="#a78bfa"/>
+  <text x="288" y="227" class="badge">STATIC</text>
+  <text x="280" y="252" class="box-title">nws_models</text>
+  <text x="280" y="271" class="box-desc">GeoJSON / JSON-LD models</text>
+  <text x="280" y="287" class="box-desc">CLI/CF6 &amp; NBP text parsers</text>
+  <text x="280" y="303" class="box-desc">Private Glaze v9.1.0 engine</text>
+
+  <!-- nws_api -->
+  <rect x="520" y="128" width="190" height="114" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
+  <rect x="532" y="138" width="66" height="18" rx="4" fill="#34d399"/>
+  <text x="540" y="151" class="badge">STATIC</text>
+  <text x="532" y="176" class="box-title">nws_api</text>
+  <text x="532" y="196" class="box-desc">NWSClient (Pimpl)</text>
+  <text x="532" y="212" class="box-desc">69/69 OpenAPI operations</text>
+  <text x="532" y="228" class="box-desc">Point cache &amp; conveniences</text>
+
+  <!-- nws::nws -->
+  <rect x="758" y="136" width="136" height="98" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+  <rect x="770" y="146" width="84" height="18" rx="4" fill="#f59e0b"/>
+  <text x="778" y="159" class="badge">INTERFACE</text>
+  <text x="770" y="185" class="box-title">nws::nws</text>
+  <text x="770" y="205" class="box-desc">CMake package</text>
+  <text x="770" y="221" class="box-desc">Public umbrella</text>
+
+  <!-- Edges -->
+  <path d="M 213 168 L 266 142" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 213 202 L 266 244" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 463 142 L 518 170" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 463 244 L 518 202" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 710 185 L 756 185" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <text x="532" y="276" class="edge-label">Verified by GoogleTest + SplitMix64 properties</text>
+  <text x="532" y="294" class="edge-label">+ Clang libFuzzer (ASan/UBSan) + Google Benchmark</text>
+</svg>

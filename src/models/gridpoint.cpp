@@ -3,7 +3,6 @@
 
 #include "nws/models/gridpoint.hpp"
 
-#include <glaze/glaze.hpp>
 #include <glaze/json/generic.hpp>
 #include <string_view>
 #include <utility>
@@ -23,7 +22,6 @@ void populate_layer(const glz::generic& node, GridpointLayer& layer) {
 		return;
 	}
 	const glz::generic::array_t& arr = values->get_array();
-	layer.values.clear();
 	layer.values.reserve(arr.size());
 	for (const glz::generic& v : arr) {
 		GridpointTimeValue tv;
@@ -50,11 +48,7 @@ void populate_gridpoint_properties(const glz::generic& props, GridpointPropertie
 	p.grid_id = detail::get_string(props, "gridId");
 	p.grid_x = detail::get_int(props, "gridX");
 	p.grid_y = detail::get_int(props, "gridY");
-
-	const glz::generic* elev = detail::find_object(props, "elevation");
-	if (elev != nullptr) {
-		detail::parse_quantitative_value(*elev, p.elevation);
-	}
+	detail::parse_qv_field(props, "elevation", p.elevation);
 
 	maybe_layer(props, "temperature", p.temperature);
 	maybe_layer(props, "dewpoint", p.dewpoint);
@@ -80,27 +74,7 @@ void populate_gridpoint_properties(const glz::generic& props, GridpointPropertie
 } // namespace
 
 Result<void> deserialize_gridpoint_response(std::string_view body, GridpointResponse& out) {
-	Result<glz::generic> root = detail::parse_root(body);
-	if (!root) {
-		return std::unexpected(root.error());
-	}
-	out = {};
-
-	out.id = detail::get_string(*root, "id");
-	std::string type = detail::get_string(*root, "type");
-	out.type = type.empty() ? "Feature" : std::move(type);
-
-	const glz::generic* geom = detail::find_object(*root, "geometry");
-	if (geom != nullptr) {
-		out.geometry = detail::parse_geometry(*geom);
-	}
-
-	const glz::generic* props = detail::find_object(*root, "properties");
-	if (props != nullptr) {
-		populate_gridpoint_properties(*props, out.properties);
-	}
-
-	return {};
+	return detail::deserialize_feature(body, out, populate_gridpoint_properties);
 }
 
 } // namespace nws

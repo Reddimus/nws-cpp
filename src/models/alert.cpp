@@ -3,11 +3,9 @@
 
 #include "nws/models/alert.hpp"
 
-#include <glaze/glaze.hpp>
 #include <glaze/json/generic.hpp>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "glaze_detail.hpp"
 
@@ -160,13 +158,11 @@ void populate_alert_properties(const glz::generic& props, AlertProperties& p) {
 	}
 
 	p.affected_zones = detail::get_string_array(props, "affectedZones");
-
 	p.sent = detail::get_string(props, "sent");
 	p.effective = detail::get_string(props, "effective");
 	p.onset = detail::get_optional_string(props, "onset");
 	p.expires = detail::get_string(props, "expires");
 	p.ends = detail::get_optional_string(props, "ends");
-
 	p.status = parse_alert_status(detail::get_string(props, "status"));
 	p.message_type = parse_alert_message_type(detail::get_string(props, "messageType"));
 	p.category = detail::get_string(props, "category");
@@ -176,27 +172,10 @@ void populate_alert_properties(const glz::generic& props, AlertProperties& p) {
 	p.event = detail::get_string(props, "event");
 	p.sender = detail::get_string(props, "sender");
 	p.sender_name = detail::get_string(props, "senderName");
-
 	p.headline = detail::get_optional_string(props, "headline");
 	p.description = detail::get_string(props, "description");
 	p.instruction = detail::get_optional_string(props, "instruction");
 	p.response = detail::get_string(props, "response");
-}
-
-void populate_alert_feature(const glz::generic& root, AlertFeature& r) {
-	r.id = detail::get_string(root, "id");
-	std::string type = detail::get_string(root, "type");
-	r.type = type.empty() ? "Feature" : std::move(type);
-
-	const glz::generic* geom = detail::find_object(root, "geometry");
-	if (geom != nullptr) {
-		r.geometry = detail::parse_geometry(*geom);
-	}
-
-	const glz::generic* props = detail::find_object(root, "properties");
-	if (props != nullptr) {
-		populate_alert_properties(*props, r.properties);
-	}
 }
 
 void populate_string_int_map(const glz::generic& parent, const char* key,
@@ -218,54 +197,25 @@ void populate_string_int_map(const glz::generic& parent, const char* key,
 } // namespace
 
 Result<void> deserialize_alert_feature(std::string_view body, AlertFeature& out) {
-	Result<glz::generic> root = detail::parse_root(body);
-	if (!root) {
-		return std::unexpected(root.error());
-	}
-	out = {};
-	populate_alert_feature(*root, out);
-	return {};
+	return detail::deserialize_feature(body, out, populate_alert_properties);
 }
 
 Result<void> deserialize_alert_collection(std::string_view body, AlertCollectionResponse& out) {
-	Result<glz::generic> root = detail::parse_root(body);
-	if (!root) {
-		return std::unexpected(root.error());
-	}
-	out = {};
-
-	std::string type = detail::get_string(*root, "type");
-	out.type = type.empty() ? "FeatureCollection" : std::move(type);
-
-	const glz::generic* features = detail::find_array(*root, "features");
-	if (features == nullptr) {
-		return {};
-	}
-	const glz::generic::array_t& arr = features->get_array();
-	out.features.reserve(arr.size());
-	for (const glz::generic& feat : arr) {
-		AlertFeature alert;
-		populate_alert_feature(feat, alert);
-		out.features.push_back(std::move(alert));
-	}
-
-	return {};
+	return detail::deserialize_feature_collection(
+		body, out, [](const glz::generic& node, AlertFeature& feat) {
+			detail::populate_feature(node, feat, populate_alert_properties);
+		});
 }
 
 Result<void> deserialize_alert_active_count(std::string_view body, AlertActiveCount& out) {
-	Result<glz::generic> root = detail::parse_root(body);
-	if (!root) {
-		return std::unexpected(root.error());
-	}
-	out = {};
-
-	out.total = detail::get_int(*root, "total");
-	out.land = detail::get_int(*root, "land");
-	out.marine = detail::get_int(*root, "marine");
-	populate_string_int_map(*root, "regions", out.regions);
-	populate_string_int_map(*root, "areas", out.areas);
-	populate_string_int_map(*root, "zones", out.zones);
-	return {};
+	return detail::deserialize_root(body, out, [](const glz::generic& root, AlertActiveCount& dst) {
+		dst.total = detail::get_int(root, "total");
+		dst.land = detail::get_int(root, "land");
+		dst.marine = detail::get_int(root, "marine");
+		populate_string_int_map(root, "regions", dst.regions);
+		populate_string_int_map(root, "areas", dst.areas);
+		populate_string_int_map(root, "zones", dst.zones);
+	});
 }
 
 } // namespace nws

@@ -3,6 +3,7 @@
 
 #include "glaze_detail.hpp"
 
+#include <cmath>
 #include <glaze/glaze.hpp>
 #include <glaze/json/generic.hpp>
 #include <string>
@@ -34,6 +35,16 @@ const glz::generic* lookup(const glz::generic& obj, const char* key) {
 	return &it->second;
 }
 
+std::optional<GeoPoint> parse_coord_pair(const glz::generic::array_t& arr) {
+	if (arr.size() < 2 || !arr[0].is_number() || !arr[1].is_number()) {
+		return std::nullopt;
+	}
+	GeoPoint p;
+	p.longitude = arr[0].get<double>();
+	p.latitude = arr[1].get<double>();
+	return p;
+}
+
 } // namespace
 
 std::string get_string(const glz::generic& obj, const char* key) {
@@ -44,6 +55,23 @@ std::string get_string(const glz::generic& obj, const char* key) {
 	return v->get<std::string>();
 }
 
+std::string get_string_or_int(const glz::generic& obj, const char* key) {
+	const glz::generic* v = lookup(obj, key);
+	if (v == nullptr) {
+		return {};
+	}
+	if (v->is_string()) {
+		return v->get<std::string>();
+	}
+	if (v->is_number()) {
+		const double dval = v->get<double>();
+		if (std::isfinite(dval) && dval >= -2147483648.0 && dval <= 2147483647.0) {
+			return std::to_string(static_cast<std::int32_t>(dval));
+		}
+	}
+	return {};
+}
+
 std::int32_t get_int(const glz::generic& obj, const char* key, std::int32_t def) {
 	const glz::generic* v = lookup(obj, key);
 	if (v == nullptr || !v->is_number()) {
@@ -51,10 +79,9 @@ std::int32_t get_int(const glz::generic& obj, const char* key, std::int32_t def)
 	}
 	// Bounds-check before the narrowing cast: a double whose truncated value
 	// is not representable in int32_t is undefined behavior [conv.fpint], and
-	// NaN likewise. Well-formed api.weather.gov payloads never exceed int32
-	// range, but this helper is the defensive layer for malformed/hostile JSON.
+	// NaN likewise.
 	const double dval = v->get<double>();
-	if (!(dval >= -2147483648.0) || dval > 2147483647.0) { // !(>=) also rejects NaN
+	if (!(dval >= -2147483648.0) || dval > 2147483647.0) {
 		return def;
 	}
 	return static_cast<std::int32_t>(dval);
@@ -128,32 +155,20 @@ void parse_quantitative_value(const glz::generic& node, QuantitativeValue& qv) {
 	qv.quality_control = get_optional_string(node, "qualityControl");
 }
 
+void parse_qv_field(const glz::generic& obj, const char* key, QuantitativeValue& qv) {
+	const glz::generic* node = find_object(obj, key);
+	if (node != nullptr) {
+		parse_quantitative_value(*node, qv);
+	}
+}
+
 std::optional<GeoPoint> parse_geopoint(const glz::generic& node) {
-	// Object form: {"type":"Point","coordinates":[lon,lat]}
 	if (node.is_object()) {
 		const glz::generic* coords = find_array(node, "coordinates");
-		if (coords == nullptr) {
-			return std::nullopt;
-		}
-		const glz::generic::array_t& arr = coords->get_array();
-		if (arr.size() < 2 || !arr[0].is_number() || !arr[1].is_number()) {
-			return std::nullopt;
-		}
-		GeoPoint p;
-		p.longitude = arr[0].get<double>();
-		p.latitude = arr[1].get<double>();
-		return p;
+		return coords != nullptr ? parse_coord_pair(coords->get_array()) : std::nullopt;
 	}
-	// Bare-array form: [lon,lat]
 	if (node.is_array()) {
-		const glz::generic::array_t& arr = node.get_array();
-		if (arr.size() < 2 || !arr[0].is_number() || !arr[1].is_number()) {
-			return std::nullopt;
-		}
-		GeoPoint p;
-		p.longitude = arr[0].get<double>();
-		p.latitude = arr[1].get<double>();
-		return p;
+		return parse_coord_pair(node.get_array());
 	}
 	return std::nullopt;
 }
@@ -165,10 +180,7 @@ Geometry parse_geometry(const glz::generic& node) {
 	const std::string type = get_string(node, "type");
 	if (type == "Point") {
 		std::optional<GeoPoint> gp = parse_geopoint(node);
-		if (gp) {
-			return *gp;
-		}
-		return nullptr;
+		return gp ? Geometry{*gp} : Geometry{nullptr};
 	}
 	if (type == "Polygon") {
 		GeoPolygon poly;
@@ -187,12 +199,9 @@ Geometry parse_geometry(const glz::generic& node) {
 			ring_pts.reserve(ring_arr.size());
 			for (const glz::generic& pt : ring_arr) {
 				if (pt.is_array()) {
-					const glz::generic::array_t& pa = pt.get_array();
-					if (pa.size() >= 2 && pa[0].is_number() && pa[1].is_number()) {
-						GeoPoint gp;
-						gp.longitude = pa[0].get<double>();
-						gp.latitude = pa[1].get<double>();
-						ring_pts.push_back(gp);
+					std::optional<GeoPoint> gp = parse_coord_pair(pt.get_array());
+					if (gp) {
+						ring_pts.push_back(*gp);
 					}
 				}
 			}

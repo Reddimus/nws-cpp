@@ -1,0 +1,1 @@
+{"geometry":{"type":"Point","coordinates":[-97.7,30.2]},"properties":{"temperature":{"unitCode":"wmoUnit:degC","value":22.5},"cloudLayers":[{"base":{"unitCode":"wmoUnit:m","value":1200},"amount":"SCT"}]}}

@@ -1,13 +1,13 @@
 #include "nws/units.hpp"
 
+#include <array>
 #include <cmath>
-#include <unordered_map>
+#include <utility>
 
 namespace nws {
 
 Unit parse_unit_code(std::string_view unit_code) noexcept {
-	// Strip common prefixes
-	static const std::unordered_map<std::string_view, Unit> unit_map = {
+	static constexpr std::array<std::pair<std::string_view, Unit>, 18> kUnitMap = {{
 		// Temperature
 		{"wmoUnit:degC", Unit::DegC},
 		{"wmoUnit:degF", Unit::DegF},
@@ -39,11 +39,12 @@ Unit parse_unit_code(std::string_view unit_code) noexcept {
 
 		// Other
 		{"wmoUnit:percent", Unit::Percent},
-	};
+	}};
 
-	auto it = unit_map.find(unit_code);
-	if (it != unit_map.end()) {
-		return it->second;
+	for (const std::pair<std::string_view, Unit>& entry : kUnitMap) {
+		if (entry.first == unit_code) {
+			return entry.second;
+		}
 	}
 	return Unit::Unknown;
 }
@@ -215,13 +216,9 @@ std::optional<double> convert(double value, Unit from, Unit to) noexcept {
 
 Measurement Measurement::to(Unit target) const {
 	if (!value.has_value()) {
-		return {std::nullopt, target};
+		return {.value = std::nullopt, .unit = target};
 	}
-	std::optional<double> result = convert(*value, unit, target);
-	if (result.has_value()) {
-		return {*result, target};
-	}
-	return {std::nullopt, target};
+	return {.value = convert(*value, unit, target), .unit = target};
 }
 
 QuantitativeValue QuantitativeValue::converted_to(Unit target) const {

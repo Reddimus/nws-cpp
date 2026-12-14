@@ -277,4 +277,13 @@ TEST(AuditRegression, BorrowedJsonViewsNeedNoTerminatingByte) {
 	}
 }
 
+TEST(AuditRegression, DeserializeGlossaryPreservesOutputOnParseError) {
+	nws::GlossaryResponse glossary;
+	glossary.glossary.push_back({.term = "Kept", .definition = "Original"});
+	const nws::Result<void> bad = nws::deserialize_glossary_response("{invalid", glossary);
+	ASSERT_FALSE(bad);
+	ASSERT_EQ(glossary.glossary.size(), 1u);
+	EXPECT_EQ(glossary.glossary[0].term, "Kept");
+}
+
 } // namespace

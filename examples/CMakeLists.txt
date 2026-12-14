@@ -1,14 +1,19 @@
 add_executable(example_basic basic_usage.cpp)
 target_link_libraries(example_basic PRIVATE nws)
+nws_apply_warnings(example_basic)
 
 add_executable(example_forecast get_forecast.cpp)
 target_link_libraries(example_forecast PRIVATE nws)
+nws_apply_warnings(example_forecast)
 
 add_executable(example_observations get_observations.cpp)
 target_link_libraries(example_observations PRIVATE nws)
+nws_apply_warnings(example_observations)
 
 add_executable(example_alerts get_alerts.cpp)
 target_link_libraries(example_alerts PRIVATE nws)
+nws_apply_warnings(example_alerts)
 
 add_executable(example_monitor weather_monitor.cpp)
 target_link_libraries(example_monitor PRIVATE nws)
+nws_apply_warnings(example_monitor)

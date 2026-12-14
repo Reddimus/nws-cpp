@@ -25,7 +25,7 @@ public:
 
 	/// Get a value from the cache, returns nullopt on miss or expiry
 	[[nodiscard]] std::optional<Value> get(const Key& key) {
-		std::lock_guard lock(mutex_);
+		std::scoped_lock lock(mutex_);
 		auto it = map_.find(key);
 		if (it == map_.end()) {
 			return std::nullopt;
@@ -51,7 +51,7 @@ public:
 		if (config_.max_entries == 0 || config_.ttl <= std::chrono::seconds::zero()) {
 			return;
 		}
-		std::lock_guard lock(mutex_);
+		std::scoped_lock lock(mutex_);
 		auto it = map_.find(key);
 		if (it != map_.end()) {
 			// Update existing entry
@@ -78,7 +78,7 @@ public:
 
 	/// Remove a specific key from the cache
 	void invalidate(const Key& key) {
-		std::lock_guard lock(mutex_);
+		std::scoped_lock lock(mutex_);
 		auto it = map_.find(key);
 		if (it != map_.end()) {
 			order_.erase(it->second.list_it);
@@ -88,14 +88,14 @@ public:
 
 	/// Remove all entries from the cache
 	void clear() {
-		std::lock_guard lock(mutex_);
+		std::scoped_lock lock(mutex_);
 		map_.clear();
 		order_.clear();
 	}
 
 	/// Return the number of entries currently in the cache
 	[[nodiscard]] std::size_t size() const {
-		std::lock_guard lock(mutex_);
+		std::scoped_lock lock(mutex_);
 		return map_.size();
 	}
 

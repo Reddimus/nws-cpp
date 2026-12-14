@@ -3,7 +3,6 @@
 
 #include "nws/models/point.hpp"
 
-#include <glaze/glaze.hpp>
 #include <glaze/json/generic.hpp>
 #include <string_view>
 
@@ -38,14 +37,8 @@ void populate_point_properties(const glz::generic& props, PointProperties& p) {
 		if (rl_props != nullptr) {
 			p.relative_location.properties.city = detail::get_string(*rl_props, "city");
 			p.relative_location.properties.state = detail::get_string(*rl_props, "state");
-			const glz::generic* dist = detail::find_object(*rl_props, "distance");
-			if (dist != nullptr) {
-				detail::parse_quantitative_value(*dist, p.relative_location.properties.distance);
-			}
-			const glz::generic* bearing = detail::find_object(*rl_props, "bearing");
-			if (bearing != nullptr) {
-				detail::parse_quantitative_value(*bearing, p.relative_location.properties.bearing);
-			}
+			detail::parse_qv_field(*rl_props, "distance", p.relative_location.properties.distance);
+			detail::parse_qv_field(*rl_props, "bearing", p.relative_location.properties.bearing);
 		}
 	}
 }
@@ -53,27 +46,7 @@ void populate_point_properties(const glz::generic& props, PointProperties& p) {
 } // namespace
 
 Result<void> deserialize_point_response(std::string_view body, PointResponse& out) {
-	Result<glz::generic> root = detail::parse_root(body);
-	if (!root) {
-		return std::unexpected(root.error());
-	}
-	out = {};
-
-	out.id = detail::get_string(*root, "id");
-	std::string type = detail::get_string(*root, "type");
-	out.type = type.empty() ? "Feature" : std::move(type);
-
-	const glz::generic* geom = detail::find_object(*root, "geometry");
-	if (geom != nullptr) {
-		out.geometry = detail::parse_geometry(*geom);
-	}
-
-	const glz::generic* props = detail::find_object(*root, "properties");
-	if (props != nullptr) {
-		populate_point_properties(*props, out.properties);
-	}
-
-	return {};
+	return detail::deserialize_feature(body, out, populate_point_properties);
 }
 
 } // namespace nws

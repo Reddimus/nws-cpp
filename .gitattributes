@@ -1,0 +1,4 @@
+# Preserve exact byte sequences for fuzzing seeds across platforms
+tests/fuzz/corpus/** -text
+docs/assets/*.gif binary
+docs/assets/*.png binary
