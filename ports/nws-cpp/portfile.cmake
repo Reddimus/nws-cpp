@@ -4,7 +4,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO Reddimus/nws-cpp
     REF "v${VERSION}"
-    SHA512 0 # Update with release tarball SHA512 when tagging v0.5.0
+    SHA512 0c4c6c4993108fed5e99e8e62088b3a9fa10d009ed6a1a2f81af75ca9dbc0d53519d7a14da4a04389a1f1b29723fef52a2facdd3ba5a538c3361f44133065a59
     HEAD_REF main
 )
 
