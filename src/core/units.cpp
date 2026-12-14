@@ -218,11 +218,7 @@ Measurement Measurement::to(Unit target) const {
 	if (!value.has_value()) {
 		return {.value = std::nullopt, .unit = target};
 	}
-	std::optional<double> result = convert(*value, unit, target);
-	if (result.has_value()) {
-		return {.value = *result, .unit = target};
-	}
-	return {.value = std::nullopt, .unit = target};
+	return {.value = convert(*value, unit, target), .unit = target};
 }
 
 QuantitativeValue QuantitativeValue::converted_to(Unit target) const {
