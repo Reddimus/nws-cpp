@@ -34,6 +34,8 @@ gha-secrets.txt
 # Build cache
 _deps/
 build-*/
+vcpkg_installed/
+docs/html/
 
 # Coverage + analysis artifacts
 *.gcov

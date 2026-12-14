@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "nws-cpp",
+  "version": "0.5.0",
+  "description": "C++23 SDK for the National Weather Service API (api.weather.gov)",
+  "homepage": "https://github.com/Reddimus/nws-cpp",
+  "license": "MIT",
+  "dependencies": [
+    "curl"
+  ],
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "features": {
+    "tests": {
+      "description": "Build GoogleTest unit and property test suites",
+      "dependencies": [
+        "gtest"
+      ]
+    },
+    "benchmarks": {
+      "description": "Build Google Benchmark throughput and allocation suites",
+      "dependencies": [
+        "benchmark"
+      ]
+    }
+  }
+}

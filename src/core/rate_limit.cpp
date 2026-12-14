@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <utility>
 
 namespace nws {
 namespace {
@@ -32,7 +33,7 @@ void RateLimiter::refill() noexcept {
 		return;
 	}
 	const std::int64_t total = static_cast<std::int64_t>(tokens_) + earned;
-	if (total >= config_.max_tokens) {
+	if (std::cmp_greater_equal(total, config_.max_tokens)) {
 		tokens_ = config_.max_tokens;
 		last_refill_ = now;
 	} else {
@@ -56,7 +57,7 @@ std::optional<RateLimiter::Clock::duration> RateLimiter::take_or_wait_time() noe
 }
 
 bool RateLimiter::try_acquire() noexcept {
-	const std::lock_guard lock(mutex_);
+	const std::scoped_lock lock(mutex_);
 	return !take_or_wait_time().has_value();
 }
 
@@ -78,7 +79,7 @@ bool RateLimiter::acquire_until(std::optional<Clock::time_point> deadline) {
 	while (true) {
 		std::optional<Clock::duration> wait;
 		{
-			const std::lock_guard lock(mutex_);
+			const std::scoped_lock lock(mutex_);
 			wait = take_or_wait_time();
 		}
 		if (!wait) {
@@ -92,7 +93,7 @@ bool RateLimiter::acquire_until(std::optional<Clock::time_point> deadline) {
 }
 
 std::uint16_t RateLimiter::available_tokens() const noexcept {
-	const std::lock_guard lock(mutex_);
+	const std::scoped_lock lock(mutex_);
 	const std::int64_t earned =
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - last_refill_).count() /
 		config_.refill_interval.count();
@@ -102,7 +103,7 @@ std::uint16_t RateLimiter::available_tokens() const noexcept {
 }
 
 void RateLimiter::reset() noexcept {
-	const std::lock_guard lock(mutex_);
+	const std::scoped_lock lock(mutex_);
 	tokens_ = config_.initial_tokens;
 	last_refill_ = Clock::now();
 }

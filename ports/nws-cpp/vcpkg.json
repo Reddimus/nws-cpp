@@ -1,0 +1,19 @@
+{
+  "name": "nws-cpp",
+  "version": "0.5.0",
+  "description": "C++23 SDK for the National Weather Service API (api.weather.gov)",
+  "homepage": "https://github.com/Reddimus/nws-cpp",
+  "license": "MIT",
+  "supports": "!uwp",
+  "dependencies": [
+    "curl",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}

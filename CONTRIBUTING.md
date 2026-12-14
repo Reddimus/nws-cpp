@@ -1,106 +1,167 @@
 # Contributing to nws-cpp
 
-Thanks for your interest in contributing. This guide covers the local
-build flow, code style expectations, and PR conventions used in this
-repo. For security-vulnerability reports, see [SECURITY.md](SECURITY.md)
-— do **not** open a public issue for those.
+Thanks for your interest in contributing. This guide covers local builds,
+sanitizers, static analysis, fuzzing, documentation, consumer checks, and code
+style. For security reports, see [SECURITY.md](SECURITY.md) — do **not** open a
+public issue for vulnerabilities.
 
-## Getting started
+## Getting Started
 
 ```bash
 git clone https://github.com/Reddimus/nws-cpp.git
 cd nws-cpp
 
-# One-time: install build deps (Ubuntu 24.04 example)
-sudo apt install -y build-essential clang-format \
-    libssl-dev libcurl4-openssl-dev
+# Ubuntu 24.04 build dependencies
+sudo apt install -y build-essential pkg-config clang-format \
+    libssl-dev libcurl4-openssl-dev doxygen
 
-make build      # CMake configure + Release build
-make test       # Run unit tests (ctest)
+# macOS build dependencies
+brew install cmake curl clang-format doxygen
+
+make build
+make test
 ```
 
-Use CMake 3.31+; Ubuntu 24.04's packaged 3.28 is too old.
-macOS uses Homebrew (`brew install cmake curl clang-format`),
-Windows uses vcpkg (the CI workflow has the exact invocations).
+Use CMake 3.31+ (Ubuntu 24.04's apt package 3.28 is too old; GitHub runners and
+Homebrew ship 3.31+). Windows builds use vcpkg; see `.github/workflows/ci.yml`
+for the exact PowerShell steps.
 
-## Development workflow
+## Local Workflow
 
 ```bash
-make debug          # Debug build in build-debug/
-make test BUILD_DIR=build-debug BUILD_TYPE=Debug  # Test that build
-make test           # Run unit tests (ctest)
-make lint           # clang-format --dry-run + cpp_auto_audit
-make format         # Apply clang-format in place
-make coverage       # lcov coverage report (Debug build)
-make consumers      # Installed and FetchContent integration checks
-make clean          # Remove build/
+make build                                            # Release build in build/
+make debug                                            # Debug build in build-debug/
+make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON"    # Build & test with -Werror
+make lint                                             # clang-format + cpp_auto_audit + hooks
+make format                                           # Apply clang-format in place
+make docs                                             # Doxygen HTML reference (warnings fail)
+make consumers                                        # Installed + FetchContent consumer checks
+make bench                                            # Offline parse throughput guard
+make clean                                            # Remove build/ and docs/html/
 ```
 
-Always run `make lint` before pushing — the CI gates on both
-`clang-format --dry-run` AND the `cpp_auto_audit.py` script that
-rejects bare `auto` for local variable declarations (see Code style
-below).
+Always run `make format && make lint` and `npx --yes markdownlint-cli2 "**/*.md"`
+before opening a pull request. If your `clang-format` binary lives at a custom
+path, pass `CLANG_FORMAT=/path/to/clang-format`.
 
-## Code style
+## Sanitizers (ASan + UBSan and TSan)
 
-- **C++23** features encouraged: `std::expected<T, Error>` for all
-  operation errors; standard allocation failures may throw.
-- **No `auto`** for local variable declarations. Spell out the type so
-  reviewers can verify intent without IDE help. Carve-outs:
+Run non-recoverable AddressSanitizer + UndefinedBehaviorSanitizer checks in a
+dedicated Debug build directory:
+
+```bash
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+    -DNWS_ENABLE_SANITIZERS=ON -DNWS_ENABLE_LTO=OFF \
+    -DNWS_WARNINGS_AS_ERRORS=ON
+cmake --build build-asan -j
+ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:abort_on_error=1" \
+UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+ctest --test-dir build-asan --output-on-failure
+```
+
+Note: `detect_leaks=1` is supported on Linux x86_64/arm64; omit it on macOS
+where LeakSanitizer is unavailable.
+
+Run ThreadSanitizer separately (mutually exclusive with ASan/UBSan and fuzzers):
+
+```bash
+cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug \
+    -DNWS_ENABLE_THREAD_SANITIZER=ON -DNWS_ENABLE_LTO=OFF \
+    -DNWS_WARNINGS_AS_ERRORS=ON
+cmake --build build-tsan -j
+TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+ctest --test-dir build-tsan --output-on-failure
+```
+
+## Static Analysis (`clang-tidy`)
+
+CI checks `src/` with `.clang-tidy` using `clang++-18 -stdlib=libc++`:
+
+```bash
+CXX=clang++-18 CXXFLAGS="-stdlib=libc++" LDFLAGS="-stdlib=libc++" \
+cmake -S . -B build-tidy -DCMAKE_BUILD_TYPE=Debug \
+    -DNWS_BUILD_TESTS=OFF -DNWS_BUILD_EXAMPLES=OFF \
+    -DNWS_ENABLE_LTO=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+find src -name '*.cpp' -print0 | xargs -0 -n 1 \
+    clang-tidy-18 -p build-tidy --warnings-as-errors='*'
+```
+
+## Fuzzing (`libFuzzer` with Scratch Corpus Directory)
+
+Fuzzers require LLVM Clang (not AppleClang or MSVC). Always pass a temporary
+scratch directory **first** so new mutated inputs never pollute the committed
+seed corpus under `tests/fuzz/corpus/`:
+
+```bash
+CXX=clang++ cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug \
+    -DNWS_BUILD_FUZZERS=ON -DNWS_ENABLE_LTO=OFF \
+    -DNWS_WARNINGS_AS_ERRORS=ON
+cmake --build build-fuzz -j
+
+# Replay committed seeds without mutating them
+for target in fuzz_models fuzz_error fuzz_url_pagination fuzz_text_products; do
+    ./build-fuzz/tests/fuzz/$target -runs=0 tests/fuzz/corpus/$target
+done
+
+# Run active fuzzing into a scratch directory (keeps git tree clean)
+scratch=$(mktemp -d)
+for target in fuzz_models fuzz_error fuzz_url_pagination fuzz_text_products; do
+    mkdir -p "$scratch/$target"
+    ./build-fuzz/tests/fuzz/$target -runs=2000 \
+        "$scratch/$target" "tests/fuzz/corpus/$target"
+done
+rm -rf "$scratch"
+```
+
+## Benchmarks
+
+Opt into the Google Benchmark suite (allocation and throughput metrics):
+
+```bash
+cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release \
+    -DNWS_BUILD_BENCHMARKS=ON -DNWS_BUILD_TESTS=OFF -DNWS_BUILD_EXAMPLES=OFF
+cmake --build build-bench -j
+./build-bench/benchmarks/nws_benchmarks
+```
+
+## Consumer Verification
+
+`make consumers` installs `nws-cpp` into a temporary prefix, confirms no private
+third-party headers (`glaze`, `gtest`, `gmock`, `benchmark`) leak into the
+installed tree, and builds + runs `tests/consumer/` via both `find_package(nws)`
+and `FetchContent`.
+
+## Code Style
+
+- **C++23**: `std::expected<T, Error>` for all operation errors; no exceptions
+  for API/parse failures.
+- **Explicit local types (no `auto`)**: Spell out local types so reviewers can
+  verify types without IDE assistance. Allowed carve-outs enforced by
+  `tools/cpp_auto_audit.py`:
   - Structured bindings: `auto& [k, v] = ...`
-  - Lambda closures: `auto callback = ...`
-  - Iterator-like results: `auto it = container.find(...)`
-- **Formatting**: `.clang-format` (LLVM base, tabs, 100-col limit).
-  `make format` applies it.
-- **Includes**: project headers first, then system headers
-  (enforced by clang-format `SortIncludes`).
-- **JSON**: use the strict options in `src/json.hpp` and null-safe helpers
-  in `src/models/glaze_detail.hpp`. Successful deserializers replace output.
+  - Lambda closures: `auto fn = ...`
+  - Iterator results: `auto it = map.find(...)`
+- **Formatting**: `.clang-format` (LLVM base, tabs, 100 columns). Run
+  `make format`.
+- **Includes**: Project headers first, then system headers (`SortIncludes`).
+- **Factoring**: Keep request/query/parse logic parameterized in shared helpers
+  (`src/models/glaze_detail.hpp`, `src/api/client.cpp`) — avoid duplicated code
+  blocks in `src/` and `include/`.
+- **JSON**: Use `src/json.hpp` (`kJsonReadOptions`) and null-safe helpers in
+  `src/models/glaze_detail.hpp`. Successful deserializers replace output.
 
-For ASan/UBSan, configure a separate build with
-`cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DNWS_ENABLE_SANITIZERS=ON -DNWS_ENABLE_LTO=OFF`,
-then build it and run `ctest --test-dir build-asan --output-on-failure`.
+## PR Conventions
 
-## PR conventions
-
-- Branch names: `feat/...`, `fix/...`, `docs/...`, `chore/...`,
-  `test/...`, `build/...`, `ci/...`, `refactor/...`.
+- Branch prefixes: `feat/`, `fix/`, `docs/`, `chore/`, `test/`, `build/`,
+  `ci/`, `refactor/`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
-  `<type>(<scope>): <summary>` — e.g.
-  `fix(ws): null-guard moved-from accessors`.
-- Squash + delete branch on merge. PR titles become the squash commit
-  subject — write them clearly.
-- Update `CHANGELOG.md` under `## [Unreleased]` for any user-visible
-  change (new API, fix that consumers will notice, dep bump). Use the
-  Keep-a-Changelog sub-headers: Added / Changed / Fixed / Removed.
-- CI must pass on all platforms (Ubuntu 24.04 + macOS + Windows) before
-  merge.
-
-## Release process
-
-Releases are cut from `main` via tag push:
-
-```bash
-# 1. Update CMakeLists.txt VERSION and CHANGELOG.md [Unreleased] → [vX.Y.Z]
-# 2. Merge the version bump through a PR after CI passes
-git switch main
-git pull --ff-only
-
-# 3. Tag and push the tag — release.yml auto-creates the GitHub Release
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
-
-Semver: bump MINOR for new public API, PATCH for fixes/docs/CI.
-
-## Reporting issues
-
-- **Bugs / feature requests**: open a GitHub issue with reproduction
-  steps + the nws-cpp version (`nws`).
-- **Security vulnerabilities**: see [SECURITY.md](SECURITY.md) for the
-  private reporting channel.
+  `<type>(<scope>): <summary>`.
+- Update `CHANGELOG.md` under `## [Unreleased]` for user-visible changes using
+  Keep a Changelog subsections (`Added`, `Changed`, `Fixed`, `Removed`).
+- All CI jobs (Linux x64/arm64, sanitizers, Clang 19 fuzz replay, `clang-tidy`,
+  macOS, Windows, Markdown lint, and Doxygen docs) must pass before merge.
 
 ## License
 
-By contributing, you agree your changes are licensed under the MIT
-license that covers this repository.
+By contributing, you agree your contributions are licensed under the MIT license
+that covers this repository.

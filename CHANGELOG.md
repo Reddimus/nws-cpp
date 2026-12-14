@@ -6,6 +6,41 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- **Full 69/69 `api.weather.gov` OpenAPI coverage** on `NWSClient`:
+  - Alerts: `get_active_alerts_by_region()` (`/alerts/active/region/{region}`) and full query filter coverage (`active`, `start`, `end`, `region_type`) on `GetAlertsParams`.
+  - Aviation: `get_cwsu()`, `get_cwas()`, `get_cwa()`, `get_sigmets()`, `get_sigmets_by_atsu()`, `get_sigmets_by_atsu_and_date()`, and `get_sigmet()`.
+  - Gridpoints & Points: optional `limit` on `get_gridpoint_stations()`, `get_point_radio()` (SSML), and `get_point_stations()`.
+  - Icons & Thumbnails: `get_icons_summary()`, `get_icon()`, `get_dual_icon()`, and `get_satellite_thumbnail()`.
+  - Offices: `get_office()`, `get_office_briefing()`, `download_latest_office_briefing()`, `download_office_briefing()`, `get_office_headlines()`, `get_office_headline()`, `get_office_weather_stories()`, and `download_office_weather_story_image()`, plus `OfficeDocumentMetadata`, `OfficeBriefing`, `OfficeWeatherStory`, and structured `PostalAddress` parsing.
+  - Products: `get_products()`, `get_product_locations()`, `get_product_types_for_location()`, `get_product_types()`, `get_products_by_type()`, `get_product_locations_for_type()`, and `get_products_by_type_and_location()`.
+  - Radar & Radio: `get_radar_profiler()`, `get_radar_queue()`, `get_radar_servers()`, `get_radar_server()`, `get_radar_spgds()`, `get_radar_stations()`, `get_radar_station()`, `get_radar_station_alarms()`, `get_radio_transmitters()`, `get_radio_transmitter()`, and `get_radio_broadcast()`.
+  - Stations, Observations & TAFs: `get_stations()`, optional `require_qc` on `get_latest_observation()`, `get_observation_at_time()`, `get_station_tafs()`, and `get_station_taf()`.
+  - Zones: `get_zones()`, `get_zone_observations()`, `get_zone_stations()`, `get_zones_by_type()`, optional `effective` on `get_zone()`, and `get_zone_radio()`.
+  - `RawResponse` container and explicit per-request `Accept` header overload on `HttpClient::get()`.
+- **Clang `libFuzzer` suite & deterministic seed corpus**: opt-in `NWS_BUILD_FUZZERS` with `fuzz_models`, `fuzz_error`, `fuzz_url_pagination`, and `fuzz_text_products` plus 45 binary-safe seeds (`tests/fuzz/corpus/`, `-text` in `.gitattributes`) replayed across exact-sized buffers in CTest and CI Clang 19 (`-runs=0`).
+- **Deterministic `SplitMix64` property-based tests** (`tests/test_properties.cpp`) covering WMO unit conversions, RFC 3986 URL encoding & pagination queries, `LruCache` oracle equivalence, and GeoJSON geometry/polygon bounds.
+- **Google Benchmark suite** (`NWS_BUILD_BENCHMARKS`, v1.10.0) reporting throughput (`MiB/s`, `items/s`) and allocation counters (`allocs/op`, `alloc_bytes/op`).
+- **Optional `nws_cli` tool** (`NWS_BUILD_CLI`) for quick terminal forecast, current-observation, and alert queries.
+- **Doxygen API documentation & GitHub Pages workflow** (`docs/Doxyfile` with `WARN_AS_ERROR = FAIL_ON_WARNINGS`, `make docs`, `.github/workflows/docs.yml`), SVG layered architecture diagram, Mermaid request flowchart, and VHS terminal demo GIF.
+- **Build & CI hardening**: `.clang-tidy` + `clang-tidy` CI job (`clang++-18 -stdlib=libc++`), `NWS_ENABLE_THREAD_SANITIZER`, `NWS_WARNINGS_AS_ERRORS`, `-fno-sanitize-recover=all`, strict `ASAN_OPTIONS`/`UBSAN_OPTIONS`/`TSAN_OPTIONS`, `build-linux-arm64`, `build-linux-clang19` corpus replay, and SHA-pinned GitHub Actions.
+- **Packaging scaffolding**: `vcpkg.json`, `ports/nws-cpp/`, `versions/`, and `Formula/nws-cpp.rb`.
+
+### Changed
+
+- Upgraded `glaze` to `v9.1.0` and pinned `glaze`, `googletest` (`v1.18.0`), and `benchmark` (`v1.10.0`) to verified `URL` + `SHA256` archives (no shallow git clones).
+- Disabled CMake C++ module scanning (`CMAKE_CXX_SCAN_FOR_MODULES OFF`) and guarded `NWS_BUILD_FUZZERS` against MSVC, TSan, benchmarks, and installation.
+- Factored parameterized request, query, HTTP sink, and GeoJSON/JSON-LD envelope helpers across `src/` and `include/`, eliminating duplicated code blocks.
+- Enhanced `SigmetProperties` and `CWAProperties` parsers to accept both string/integer `sequence` values and `start`/`end` timestamp fields alongside `validTimeFrom`/`validTimeTo`.
+
+### Fixed
+
+- Guarded moved-from `NWSClient` calls cleanly with `ErrorCode::InvalidRequest` instead of dereferencing a null Pimpl pointer.
+- Checked `std::from_chars` return status when scanning date/year tokens in `parse_cli_product_text()`.
+
 ## [0.4.0] - 2026-10-25
 
 ### Fixed
@@ -194,7 +229,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mermaid architecture diagram + API references in README
 - 137 unit tests via GoogleTest (FetchContent)
 
-[Unreleased]: https://github.com/Reddimus/nws-cpp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Reddimus/nws-cpp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Reddimus/nws-cpp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Reddimus/nws-cpp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Reddimus/nws-cpp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Reddimus/nws-cpp/compare/v0.2.0...v0.3.0

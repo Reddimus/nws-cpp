@@ -4,11 +4,16 @@
 BUILD_DIR ?= build
 BUILD_TYPE ?= Release
 CMAKE_ARGS ?=
+CLANG_FORMAT ?= clang-format
+DOXYGEN ?= doxygen
 CPP_AUTO_AUDIT := python3 tools/cpp_auto_audit.py
 CMAKE := cmake
-NPROC := $(shell nproc 2>/dev/null || echo 4)
+NPROC := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-.PHONY: all build debug test lint clean configure help bench format pre-commit install-hooks coverage consumers \
+FORMAT_DIRS := $(wildcard src include tests examples apps benchmarks)
+
+.PHONY: all build debug test lint clean configure help bench format pre-commit install-hooks \
+	coverage consumers docs \
 	run-basic_usage run-get_forecast run-get_observations run-get_alerts run-weather_monitor
 
 # Default target
@@ -35,29 +40,38 @@ debug:
 test: build
 	@cd $(BUILD_DIR) && ctest --output-on-failure
 
-# Run linting (clang-format check)
+# Run linting (clang-format check + explicit local-type audit + hook test)
 lint:
-	@if command -v clang-format >/dev/null 2>&1; then \
+	@if command -v $(CLANG_FORMAT) >/dev/null 2>&1; then \
 		echo "Checking code formatting..."; \
-		find src include tests examples \( -name '*.cpp' -o -name '*.hpp' \) -print0 | \
-			xargs -0 clang-format --dry-run --Werror && \
+		find $(FORMAT_DIRS) \( -name '*.cpp' -o -name '*.hpp' \) -print0 | \
+			xargs -0 $(CLANG_FORMAT) --dry-run --Werror && \
 		echo "Format check passed."; \
 	else \
-		echo "clang-format not found. Install clang-format to run lint."; \
+		echo "$(CLANG_FORMAT) not found. Install clang-format to run lint."; \
 		exit 1; \
 	fi
 	$(CPP_AUTO_AUDIT)
 	python3 tools/test_install_hooks.py
 
-
 # Format code in place
 format:
-	@if command -v clang-format >/dev/null 2>&1; then \
+	@if command -v $(CLANG_FORMAT) >/dev/null 2>&1; then \
 		echo "Formatting code..."; \
-		find src include tests examples \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format -i; \
+		find $(FORMAT_DIRS) \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 $(CLANG_FORMAT) -i; \
 		echo "Done"; \
 	else \
-		echo "clang-format not found. Install clang-format to format code."; \
+		echo "$(CLANG_FORMAT) not found. Install clang-format to format code."; \
+		exit 1; \
+	fi
+
+# Build Doxygen API documentation (warnings fail the build)
+docs:
+	@if command -v $(DOXYGEN) >/dev/null 2>&1; then \
+		$(DOXYGEN) docs/Doxyfile; \
+		echo "Documentation built in docs/html/index.html"; \
+	else \
+		echo "$(DOXYGEN) not found. Install doxygen to build API documentation."; \
 		exit 1; \
 	fi
 
@@ -72,9 +86,7 @@ coverage:
 	@genhtml build-coverage/coverage_filtered.info --output-directory build-coverage/coverage-report
 	@echo "Coverage report: build-coverage/coverage-report/index.html"
 
-# pre-commit: auto-format, then lint. Run before every commit to avoid
-# the recurring "push -> CI clang-format/auto-audit fail -> follow-up fix
-# PR" loop. Idempotent — `format` re-running is a no-op.
+# pre-commit: auto-format, then lint. Idempotent — re-running format is a no-op.
 pre-commit: format lint
 
 # Installs a lint-only hook; preserves custom hooks and works in worktrees.
@@ -89,11 +101,10 @@ install-hooks:
 	mkdir -p "$$(dirname "$$hook")" && printf '#!/bin/sh\nexec make lint\n' > "$$hook" && \
 	chmod +x "$$hook" && echo "Installed $$hook (runs make lint)"
 
-
 # Clean build artifacts
 clean:
-	@rm -rf $(BUILD_DIR) build-coverage
-	@echo "Cleaned build directory"
+	@rm -rf $(BUILD_DIR) build-debug build-asan build-tsan build-fuzz build-bench build-tidy build-coverage docs/html
+	@echo "Cleaned build and documentation artifacts"
 
 # Run benchmark
 bench: build
@@ -127,10 +138,12 @@ help:
 	@echo "  make debug           - Configure and build the SDK (Debug)"
 	@echo "  make test            - Run tests"
 	@echo "  make bench           - Run the offline parsing benchmark"
-	@echo "  make lint            - Check code formatting"
+	@echo "  make docs            - Build Doxygen HTML reference documentation"
+	@echo "  make consumers       - Run installed and FetchContent consumer checks"
+	@echo "  make lint            - Check code formatting and explicit local types"
 	@echo "  make format          - Format code in place"
-	@echo "  make coverage        - Generate code coverage report (requires lcov)"
-	@echo "  make clean           - Remove build artifacts"
+	@echo "  make coverage        - Produce code coverage report (requires lcov)"
+	@echo "  make clean           - Remove build and doc artifacts"
 	@echo "  make help            - Show this help"
 	@echo ""
 	@echo "Examples:"
@@ -139,5 +152,3 @@ help:
 	@echo "  make run-get_observations- Run observations example"
 	@echo "  make run-get_alerts      - Run alerts example"
 	@echo "  make run-weather_monitor - Run weather monitor example"
-	@echo ""
-	@echo "Variables:"

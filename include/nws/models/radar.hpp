@@ -1,5 +1,8 @@
 #pragma once
 
+/// @file radar.hpp
+/// @brief Radar station and radar server models.
+
 #include "nws/error.hpp"
 #include "nws/geo.hpp"
 #include "nws/units.hpp"
@@ -36,5 +39,7 @@ struct RadarServerProperties {
 deserialize_radar_station_collection(std::string_view body, RadarStationCollectionResponse& out);
 [[nodiscard]] Result<void> deserialize_radar_server_properties(std::string_view body,
 															   RadarServerProperties& out);
+[[nodiscard]] Result<void>
+deserialize_radar_server_collection(std::string_view body, std::vector<RadarServerProperties>& out);
 
 } // namespace nws

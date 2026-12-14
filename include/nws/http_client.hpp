@@ -52,8 +52,12 @@ public:
 	HttpClient(const HttpClient&) = delete;
 	HttpClient& operator=(const HttpClient&) = delete;
 
-	/// Perform a GET request
+	/// Perform a GET request using ClientConfig::accept
 	[[nodiscard]] Result<HttpResponse> get(std::string_view path) const;
+
+	/// Perform a GET request with an explicit Accept header override
+	/// (an empty value falls back to ClientConfig::accept).
+	[[nodiscard]] Result<HttpResponse> get(std::string_view path, std::string_view accept) const;
 
 	/// Get the client configuration
 	[[nodiscard]] const ClientConfig& config() const noexcept;

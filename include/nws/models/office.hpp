@@ -1,7 +1,11 @@
 #pragma once
 
+/// @file office.hpp
+/// @brief Weather Forecast Office, headline, briefing, and weather story models.
+
 #include "nws/error.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,9 +37,36 @@ struct HeadlineProperties {
 	std::string issuance_time;
 };
 
+/// Metadata for an NWS Connect document (briefing or weather story base)
+struct OfficeDocumentMetadata {
+	std::string id;
+	std::string start_time;
+	std::string end_time;
+	std::string update_time;
+	std::string title;
+	std::string description;
+	bool priority{false};
+	std::string download;
+};
+
+/// Active office briefing metadata (`/offices/{officeId}/briefing`)
+using OfficeBriefing = OfficeDocumentMetadata;
+
+/// Active weather story entry (`/offices/{officeId}/weatherstories`)
+struct OfficeWeatherStory {
+	OfficeDocumentMetadata document;
+	std::string alt_text;
+	std::int32_t order{0};
+};
+
 [[nodiscard]] Result<void> deserialize_office_properties(std::string_view body,
 														 OfficeProperties& out);
 [[nodiscard]] Result<void> deserialize_headline_properties(std::string_view body,
 														   HeadlineProperties& out);
+[[nodiscard]] Result<void> deserialize_headline_collection(std::string_view body,
+														   std::vector<HeadlineProperties>& out);
+[[nodiscard]] Result<void> deserialize_office_briefing(std::string_view body, OfficeBriefing& out);
+[[nodiscard]] Result<void> deserialize_office_weather_stories(std::string_view body,
+															  std::vector<OfficeWeatherStory>& out);
 
 } // namespace nws

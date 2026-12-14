@@ -25,7 +25,7 @@ by reproducible evidence:
   reasonably possible.
 - **Time/space complexity and performance:** measured JSON-LD/GeoJSON parse
   throughput, allocation bounds, and request latency under realistic payloads.
-- **UI/UX, animations, and visual fidelity** *(where applicable to generated
+- **UI/UX, animations, and visual fidelity** *(where applicable to API reference
   docs or CLI/example output)*: clear hierarchy, scannable layout, and readable
   presentation.
 - **User and contributor friendliness:** clear onboarding for both

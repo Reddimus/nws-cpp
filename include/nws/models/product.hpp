@@ -1,7 +1,11 @@
 #pragma once
 
+/// @file product.hpp
+/// @brief NWS text product, product type, and product location models.
+
 #include "nws/error.hpp"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,7 +32,14 @@ struct ProductTypeProperties {
 
 [[nodiscard]] Result<void> deserialize_product_properties(std::string_view body,
 														  ProductProperties& out);
+[[nodiscard]] Result<void> deserialize_product_collection(std::string_view body,
+														  std::vector<ProductProperties>& out);
 [[nodiscard]] Result<void> deserialize_product_type_properties(std::string_view body,
 															   ProductTypeProperties& out);
+[[nodiscard]] Result<void>
+deserialize_product_type_collection(std::string_view body, std::vector<ProductTypeProperties>& out);
+[[nodiscard]] Result<void>
+deserialize_product_location_collection(std::string_view body,
+										std::map<std::string, std::string>& out);
 
 } // namespace nws

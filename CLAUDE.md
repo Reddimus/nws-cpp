@@ -17,8 +17,8 @@ make clean          # Remove build/
 - **Layered static libraries**: nws_core -> nws_http -> nws_models -> nws_api -> nws (INTERFACE)
 - **C++23**: `std::expected<T, Error>` for operation errors
 - **Patterns**: Pimpl (HttpClient, NWSClient), non-copyable/movable clients, `[[nodiscard]]`
-- **JSON**: Glaze 9.0.0 via FetchContent; `glz::generic` handles JSON-LD and mixed-shape fields. Validate the complete input. See `src/models/glaze_detail.hpp` and `tests/parse_benchmark.cpp`.
-- **Tests**: GoogleTest via FetchContent. Fixture files in `tests/fixtures/`.
+- **JSON**: Glaze 9.1.0 via FetchContent (URL + SHA-256); `glz::generic` handles JSON-LD and mixed-shape fields. Validate the complete input. See `src/models/glaze_detail.hpp`, `tests/parse_benchmark.cpp`, and `benchmarks/bench_nws.cpp`.
+- **Tests**: GoogleTest v1.18.0 via FetchContent (URL + SHA-256), `SplitMix64` property tests (`tests/test_properties.cpp`), and opt-in LLVM Clang `libFuzzer` harnesses (`tests/fuzz/`) with deterministic corpus replay in CTest.
 
 ## Conventions
 

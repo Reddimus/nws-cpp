@@ -72,6 +72,10 @@ foreach(target nws_core nws_models nws_api)
     target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src)
 endforeach()
 
+foreach(target nws_core nws_http nws_models nws_api)
+    nws_apply_warnings(${target})
+endforeach()
+
 if(WIN32)
     target_compile_definitions(nws_http PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

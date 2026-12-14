@@ -87,25 +87,12 @@ template <typename Operation>
 [[nodiscard]] Result<HttpResponse> with_retry(Operation&& operation, const RetryPolicy& policy) {
 	for (std::uint8_t attempt = 1; attempt <= policy.max_attempts; ++attempt) {
 		Result<HttpResponse> result = operation();
-
-		if (result.has_value()) {
-			// Check if we should retry based on response
-			if (should_retry(*result, policy) && attempt < policy.max_attempts) {
-				std::chrono::milliseconds delay = calculate_retry_delay(attempt, policy);
-				std::this_thread::sleep_for(delay);
-				continue;
-			}
+		const bool retryable = result.has_value() ? should_retry(*result, policy)
+												  : should_retry(result.error(), policy);
+		if (!retryable || attempt >= policy.max_attempts) {
 			return result;
 		}
-
-		// Check if we should retry based on error
-		if (should_retry(result.error(), policy) && attempt < policy.max_attempts) {
-			std::chrono::milliseconds delay = calculate_retry_delay(attempt, policy);
-			std::this_thread::sleep_for(delay);
-			continue;
-		}
-
-		return result;
+		std::this_thread::sleep_for(calculate_retry_delay(attempt, policy));
 	}
 
 	return std::unexpected(Error::network("Max retry attempts exceeded"));

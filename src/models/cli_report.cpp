@@ -115,9 +115,29 @@ int month_num(std::string_view line, std::size_t* month_end = nullptr) {
 	return 0;
 }
 
-} // namespace
-
-namespace {
+// Advance `pos` to the next unsigned integer token in `line`, returning its value.
+std::optional<int> next_unsigned_int(std::string_view line, std::size_t& pos) {
+	while (pos < line.size()) {
+		while (pos < line.size() && !std::isdigit(static_cast<unsigned char>(line[pos]))) {
+			++pos;
+		}
+		std::size_t end = pos;
+		while (end < line.size() && std::isdigit(static_cast<unsigned char>(line[end]))) {
+			++end;
+		}
+		if (end == pos) {
+			return std::nullopt;
+		}
+		int value = 0;
+		const std::from_chars_result parsed =
+			std::from_chars(line.data() + pos, line.data() + end, value);
+		pos = end;
+		if (parsed.ec == std::errc{}) {
+			return value;
+		}
+	}
+	return std::nullopt;
+}
 
 /// Parse the fixed-width tabular CF6 (Preliminary Local Climatological Data,
 /// WS Form F-6) layout. CF6 differs from CLI by carrying a full month of
@@ -167,23 +187,11 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 
 		if (year == 0 && icontains(ln, "YEAR:")) {
 			std::size_t p = 0;
-			while (p < ln.size()) {
-				while (p < ln.size() && !std::isdigit(static_cast<unsigned char>(ln[p]))) {
-					++p;
+			while (std::optional<int> v = next_unsigned_int(ln, p)) {
+				if (*v >= 1900 && *v <= 2200) {
+					year = *v;
+					break;
 				}
-				std::size_t q = p;
-				while (q < ln.size() && std::isdigit(static_cast<unsigned char>(ln[q]))) {
-					++q;
-				}
-				if (q > p) {
-					int v = 0;
-					std::from_chars(ln.data() + p, ln.data() + q, v);
-					if (v >= 1900 && v <= 2200) {
-						year = v;
-						break;
-					}
-				}
-				p = q + 1;
 			}
 		}
 
@@ -320,24 +328,12 @@ Result<CliReport> parse_cli_product_text(std::string_view product_text) {
 			std::optional<double> yyyy;
 			// Scan the day and year after the month.
 			std::size_t p = month_end;
-			while (p < ln.size()) {
-				while (p < ln.size() && !std::isdigit(static_cast<unsigned char>(ln[p]))) {
-					++p;
+			while (std::optional<int> v = next_unsigned_int(ln, p)) {
+				if (!dd && *v >= 1 && *v <= 31) {
+					dd = static_cast<double>(*v);
+				} else if (!yyyy && *v >= 1900 && *v <= 2200) {
+					yyyy = static_cast<double>(*v);
 				}
-				std::size_t q = p;
-				while (q < ln.size() && std::isdigit(static_cast<unsigned char>(ln[q]))) {
-					++q;
-				}
-				if (q > p) {
-					int v = 0;
-					std::from_chars(ln.data() + p, ln.data() + q, v);
-					if (!dd && v >= 1 && v <= 31) {
-						dd = static_cast<double>(v);
-					} else if (!yyyy && v >= 1900 && v <= 2200) {
-						yyyy = static_cast<double>(v);
-					}
-				}
-				p = q + 1;
 			}
 			if (dd && yyyy) {
 				char buf[11];
