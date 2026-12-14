@@ -115,8 +115,11 @@ Result<void> deserialize_office_weather_stories(std::string_view body,
 			const glz::generic* stories = nullptr;
 			if (root.is_array()) {
 				stories = &root;
-			} else if ((stories = detail::find_array(root, "stories")) == nullptr) {
-				stories = detail::find_array(root, "@graph");
+			} else {
+				stories = detail::find_array(root, "stories");
+				if (stories == nullptr) {
+					stories = detail::find_array(root, "@graph");
+				}
 			}
 			if (stories == nullptr) {
 				return;
