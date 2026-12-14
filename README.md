@@ -4,6 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/Reddimus/nws-cpp)](https://github.com/Reddimus/nws-cpp/releases)
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Reddimus)
 
 C++23 SDK for the [National Weather Service API](https://api.weather.gov/) (api.weather.gov).
 
