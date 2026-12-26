@@ -193,20 +193,23 @@ TEST(AuditRegression, HttpBodyLimitIsExactAndCanBeDisabled) {
 	EXPECT_TRUE(nws::HttpClient(config).get("/"));
 }
 
-TEST(AuditRegression, HttpRedirectRetainsOnlyFinalHeadersAndTrimsEmptyValues) {
+TEST(AuditRegression, HttpRedirectRetainsOnlyFinalHeadersBodyAndTrimsEmptyValues) {
 	LoopbackServer server{[](const LoopbackRequest& request) {
 		return request.target == "/first"
-				   ? http_response("302 Found", "", "Location: /final\r\nX-Old: ignored\r\n")
-				   : http_response("200 OK", "final", "X-Empty: \r\n");
+				   ? http_response("302 Found: Redirect", R"({"status":302,"title":"Redirect"})",
+								   "Location: /final\r\nX-Old: ignored\r\n")
+				   : http_response("200 OK: Done", "final", "X-Empty: \r\n");
 	}};
 	nws::ClientConfig config;
-	config.base_url = server.url("");
+	config.base_url = server.url("/");
 	const nws::Result<nws::HttpResponse> result = nws::HttpClient(config).get("/first");
 	ASSERT_TRUE(result);
 	EXPECT_EQ(result->body, "final");
+	EXPECT_EQ(server.requests().at(0).target, "/first");
 	bool saw_empty = false;
 	for (const auto& [key, value] : result->headers) {
 		EXPECT_NE(key, "X-Old");
+		EXPECT_FALSE(key.starts_with("HTTP/"));
 		if (key == "X-Empty") {
 			saw_empty = true;
 			EXPECT_TRUE(value.empty());
@@ -215,7 +218,7 @@ TEST(AuditRegression, HttpRedirectRetainsOnlyFinalHeadersAndTrimsEmptyValues) {
 	EXPECT_TRUE(saw_empty);
 }
 
-TEST(AuditRegression, HttpRejectsInvalidHeadersAndEmbeddedNulBeforeNetwork) {
+TEST(AuditRegression, HttpRejectsInvalidHeadersCrLfAndEmbeddedNulBeforeNetwork) {
 	LoopbackServer server{[](const LoopbackRequest&) { return http_response("200 OK", "{}"); }};
 	nws::ClientConfig config;
 	config.base_url = server.url("");
@@ -223,6 +226,15 @@ TEST(AuditRegression, HttpRejectsInvalidHeadersAndEmbeddedNulBeforeNetwork) {
 	EXPECT_FALSE(nws::HttpClient(config).get("/"));
 	config.accept = "application/json";
 	EXPECT_FALSE(nws::HttpClient(config).get(std::string("/x\0hidden", 9)));
+	const nws::Result<nws::HttpResponse> crlf = nws::HttpClient(config).get("/x\r\nEvil: 1");
+	ASSERT_FALSE(crlf);
+	EXPECT_EQ(crlf.error().code, nws::ErrorCode::InvalidRequest);
+	nws::ClientConfig bad_scheme;
+	bad_scheme.base_url = "https:/example.invalid";
+	const nws::Result<nws::HttpResponse> single_slash =
+		nws::HttpClient(bad_scheme).get("/forecast");
+	ASSERT_FALSE(single_slash);
+	EXPECT_EQ(single_slash.error().code, nws::ErrorCode::InvalidRequest);
 	EXPECT_TRUE(server.requests().empty());
 }
 
@@ -275,6 +287,23 @@ TEST(AuditRegression, BorrowedJsonViewsNeedNoTerminatingByte) {
 				<< document << " length=" << length;
 		}
 	}
+}
+
+TEST(AuditRegression, UnitConversionSupportsAllLengthPairs) {
+	const std::optional<double> m_to_mm =
+		nws::convert(2.5, nws::Unit::Meter, nws::Unit::Millimeter);
+	ASSERT_TRUE(m_to_mm);
+	EXPECT_NEAR(*m_to_mm, 2500.0, 1e-6);
+	const std::optional<double> m_to_in = nws::convert(0.0254, nws::Unit::Meter, nws::Unit::Inch);
+	ASSERT_TRUE(m_to_in);
+	EXPECT_NEAR(*m_to_in, 1.0, 1e-6);
+	const std::optional<double> km_to_cm =
+		nws::convert(1.0, nws::Unit::Kilometer, nws::Unit::Centimeter);
+	ASSERT_TRUE(km_to_cm);
+	EXPECT_NEAR(*km_to_cm, 100000.0, 1e-4);
+	const std::optional<double> mi_to_in = nws::convert(1.0, nws::Unit::Mile, nws::Unit::Inch);
+	ASSERT_TRUE(mi_to_in);
+	EXPECT_NEAR(*mi_to_in, 63360.0, 1e-3);
 }
 
 TEST(AuditRegression, DeserializeGlossaryPreservesOutputOnParseError) {

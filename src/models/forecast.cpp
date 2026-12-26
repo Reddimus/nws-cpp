@@ -41,13 +41,12 @@ void populate_forecast_period(const glz::generic& node, ForecastPeriod& p) {
 					std::array<char, 64> buffer{};
 					const std::to_chars_result rendered =
 						std::to_chars(buffer.data(), buffer.data() + buffer.size(), *v);
-					if (rendered.ec != std::errc{}) {
-						return;
-					}
-					p.wind_speed.assign(buffer.data(), rendered.ptr);
-					if (!unit.empty()) {
-						p.wind_speed += ' ';
-						p.wind_speed += unit;
+					if (rendered.ec == std::errc{}) {
+						p.wind_speed.assign(buffer.data(), rendered.ptr);
+						if (!unit.empty()) {
+							p.wind_speed += ' ';
+							p.wind_speed += unit;
+						}
 					}
 				}
 			}

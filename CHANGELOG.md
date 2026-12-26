@@ -6,6 +6,22 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
+### Fixed
+
+- **CLI/CF6 climate report parser accuracy** (`src/models/cli_report.cpp`):
+  - Match only exact month names and 3-letter abbreviations after `FOR` / `MONTH:` instead of 3-letter word prefixes across the whole line, preventing wrong settlement dates on station names such as `AUGUSTA`, `MARQUETTE`, and `JUNEAU`.
+  - Parse only the first observed-value token after `MAXIMUM` / `MINIMUM` (supporting `R`/`*` record suffixes) and guard against re-entering later normals sections, so missing (`M`/`MM`) observations return `std::nullopt` instead of misreading the time or historical record column.
+  - Prefer the `CLI<XXX>` product site code (e.g. `CLINYC` -> `KNYC`, or bare 3-letter site under non-CONUS `P`/`T` WMO headers) over the issuing WFO ICAO, require a standalone 4-letter ICAO boundary on fallback, and enforce exact full-token integer parsing in CF6 daily rows.
+- **HTTP transport hardening** (`src/http/client.cpp`):
+  - Restrict redirect protocols to `https` when `ClientConfig::base_url` uses `https://` to prevent HTTPS-to-HTTP downgrade on redirects.
+  - Reject CR/LF in request URLs before libcurl (`ErrorCode::InvalidRequest`), normalize a redundant trailing slash on `base_url`, and reset both response headers and body when handling `HTTP/` status lines (without misparsing reason-phrase colons as headers).
+- **`nws_cli` argument validation** (`apps/nws_cli.cpp`): reject unknown flags, extra positional arguments, empty `--base-url`, and coordinates with trailing non-numeric characters instead of silently ignoring them.
+- **Complete length unit conversions** (`src/core/units.cpp`): support transitive conversion across all six length units (`Meter`, `Kilometer`, `Mile`, `Millimeter`, `Centimeter`, `Inch`).
+- **Forecast period fallback** (`src/models/forecast.cpp`): avoid returning early from `populate_forecast_period()` if numeric `windSpeed` formatting fails, preserving remaining period fields.
+- **Installed CMake package floor** (`cmake/nwsConfig.cmake.in`): enforce `find_dependency(CURL 7.85)` to match the top-level `CMakeLists.txt` requirement.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
@@ -229,7 +245,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mermaid architecture diagram + API references in README
 - 137 unit tests via GoogleTest (FetchContent)
 
-[Unreleased]: https://github.com/Reddimus/nws-cpp/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Reddimus/nws-cpp/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Reddimus/nws-cpp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Reddimus/nws-cpp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Reddimus/nws-cpp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Reddimus/nws-cpp/compare/v0.3.0...v0.3.1

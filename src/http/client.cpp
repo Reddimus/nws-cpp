@@ -70,6 +70,8 @@ std::size_t header_callback(char* data, std::size_t size, std::size_t count,
 		data, size, count, userdata, [](ResponseSink& sink, std::string_view line) {
 			if (line.starts_with("HTTP/")) {
 				sink.response.headers.clear();
+				sink.response.body.clear();
+				return true;
 			}
 			const std::size_t colon = line.find(':');
 			if (colon != std::string_view::npos) {
@@ -87,6 +89,26 @@ std::size_t header_callback(char* data, std::size_t size, std::size_t count,
 
 bool invalid_header(std::string_view value) {
 	return value.find_first_of(std::string_view{"\r\n\0", 3}) != std::string_view::npos;
+}
+
+bool starts_with_ci(std::string_view value, std::string_view prefix_lower) noexcept {
+	if (value.size() < prefix_lower.size()) {
+		return false;
+	}
+	return std::equal(
+		prefix_lower.begin(), prefix_lower.end(), value.begin(), [](char expected, char actual) {
+			const char lower =
+				(actual >= 'A' && actual <= 'Z') ? static_cast<char>(actual + ('a' - 'A')) : actual;
+			return lower == expected;
+		});
+}
+
+bool is_https_url(std::string_view url) noexcept {
+	return starts_with_ci(url, "https://");
+}
+
+bool is_http_or_https_url(std::string_view url) noexcept {
+	return starts_with_ci(url, "http://") || is_https_url(url);
 }
 } // namespace
 
@@ -122,8 +144,12 @@ Result<HttpResponse> HttpClient::get(std::string_view path,
 	const ClientConfig& config = impl_->config;
 	const std::string_view accept_value =
 		accept_override.empty() ? std::string_view(config.accept) : accept_override;
-	const std::string url = config.base_url + std::string(path);
-	if (url.find('\0') != std::string::npos || invalid_header(config.user_agent) ||
+	std::string_view base = config.base_url;
+	if (base.ends_with('/') && path.starts_with('/')) {
+		base.remove_suffix(1);
+	}
+	const std::string url = std::string(base) + std::string(path);
+	if (!is_http_or_https_url(url) || invalid_header(url) || invalid_header(config.user_agent) ||
 		invalid_header(accept_value) || config.timeout < std::chrono::seconds::zero()) {
 		return std::unexpected(Error::invalid_request("Invalid URL, header, or timeout"));
 	}
@@ -140,10 +166,11 @@ Result<HttpResponse> HttpClient::get(std::string_view path,
 		std::min(config.timeout.count(),
 				 static_cast<std::chrono::seconds::rep>(std::numeric_limits<long>::max())));
 	const long verify = config.verify_ssl ? 1L : 0L;
+	const char* redir_protocols = is_https_url(url) ? "https" : "http,https";
 	const bool configured =
 		curl_easy_setopt(curl, CURLOPT_URL, url.c_str()) == CURLE_OK &&
 		curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https") == CURLE_OK &&
-		curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https") == CURLE_OK &&
+		curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, redir_protocols) == CURLE_OK &&
 		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &write_callback) == CURLE_OK &&
 		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink) == CURLE_OK &&
 		curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, &header_callback) == CURLE_OK &&

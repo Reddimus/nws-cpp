@@ -173,42 +173,29 @@ std::optional<double> convert(double value, Unit from, Unit to) noexcept {
 		return millibar_to_pascal(value);
 	}
 
-	// Length
-	if (from == Unit::Millimeter && to == Unit::Inch) {
-		return mm_to_inches(value);
-	}
-	if (from == Unit::Inch && to == Unit::Millimeter) {
-		return inches_to_mm(value);
-	}
-	if (from == Unit::Meter && to == Unit::Mile) {
-		return meters_to_miles(value);
-	}
-	if (from == Unit::Mile && to == Unit::Meter) {
-		return value * 1609.344;
-	}
-	if (from == Unit::Kilometer && to == Unit::Mile) {
-		return km_to_miles(value);
-	}
-	if (from == Unit::Mile && to == Unit::Kilometer) {
-		return value / 0.621371;
-	}
-	if (from == Unit::Meter && to == Unit::Kilometer) {
-		return value / 1000.0;
-	}
-	if (from == Unit::Kilometer && to == Unit::Meter) {
-		return value * 1000.0;
-	}
-	if (from == Unit::Centimeter && to == Unit::Inch) {
-		return value / 2.54;
-	}
-	if (from == Unit::Inch && to == Unit::Centimeter) {
-		return value * 2.54;
-	}
-	if (from == Unit::Centimeter && to == Unit::Millimeter) {
-		return value * 10.0;
-	}
-	if (from == Unit::Millimeter && to == Unit::Centimeter) {
-		return value / 10.0;
+	// Length (all 6 length units convert transitively via meters)
+	auto meters_per_unit = [](Unit u) noexcept -> std::optional<double> {
+		switch (u) {
+			case Unit::Millimeter:
+				return 0.001;
+			case Unit::Centimeter:
+				return 0.01;
+			case Unit::Inch:
+				return 0.0254;
+			case Unit::Meter:
+				return 1.0;
+			case Unit::Kilometer:
+				return 1000.0;
+			case Unit::Mile:
+				return 1609.344;
+			default:
+				return std::nullopt;
+		}
+	};
+	const std::optional<double> from_m = meters_per_unit(from);
+	const std::optional<double> to_m = meters_per_unit(to);
+	if (from_m && to_m) {
+		return value * (*from_m / *to_m);
 	}
 
 	return std::nullopt;
