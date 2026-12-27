@@ -1,6 +1,8 @@
 #include "nws/nws.hpp"
 
+#include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <exception>
 #include <format>
@@ -33,6 +35,18 @@ std::optional<std::string> get_env_var(const char* name) {
 	}
 	return std::string(raw);
 #endif
+}
+
+std::optional<double> parse_double_strict(const std::string& text) {
+	if (text.empty() || std::isspace(static_cast<unsigned char>(text.front()))) {
+		return std::nullopt;
+	}
+	std::size_t consumed = 0;
+	const double value = std::stod(text, &consumed);
+	if (consumed != text.size() || !std::isfinite(value)) {
+		return std::nullopt;
+	}
+	return value;
 }
 
 std::optional<std::size_t> parse_positive_count(std::string_view text) {
@@ -174,7 +188,7 @@ int cmd_alerts(nws::NWSClient& client, const std::string& area, std::size_t max_
 
 } // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
 	if (argc < 2) {
 		print_usage();
 		return 1;
@@ -206,7 +220,11 @@ int main(int argc, char** argv) {
 		};
 		if (arg == "--base-url") {
 			const std::optional<std::string_view> val = require_value(arg);
-			if (!val || val->empty()) {
+			if (!val) {
+				return 1;
+			}
+			if (val->empty()) {
+				std::cerr << "Invalid --base-url value (must be non-empty)\n";
 				return 1;
 			}
 			base_url = std::string(*val);
@@ -241,28 +259,34 @@ int main(int argc, char** argv) {
 				return 1;
 			}
 			limit = *parsed;
+		} else if (arg.starts_with("--") ||
+				   (arg.size() >= 2 && arg[0] == '-' &&
+					!std::isdigit(static_cast<unsigned char>(arg[1])) && arg[1] != '.')) {
+			std::cerr << "Unknown option: " << arg << '\n';
+			return 1;
 		} else {
 			positional.emplace_back(arg);
 		}
 	}
 
 	nws::NWSClient client = make_client(base_url);
-	try {
-		if (command == "forecast" && positional.size() >= 2) {
-			return cmd_forecast(client, std::stod(positional[0]), std::stod(positional[1]), units,
-								periods);
+	if ((command == "forecast" || command == "current") && positional.size() == 2) {
+		const std::optional<double> lat = parse_double_strict(positional[0]);
+		const std::optional<double> lon = parse_double_strict(positional[1]);
+		if (!lat || !lon) {
+			std::cerr << "Invalid coordinates\n";
+			return 1;
 		}
-		if (command == "current" && positional.size() >= 2) {
-			return cmd_current(client, std::stod(positional[0]), std::stod(positional[1]));
-		}
-		if (command == "alerts" && !positional.empty()) {
-			return cmd_alerts(client, positional[0], limit);
-		}
-	} catch (const std::exception& ex) {
-		std::cerr << "Invalid argument: " << ex.what() << '\n';
-		return 1;
+		return command == "forecast" ? cmd_forecast(client, *lat, *lon, units, periods)
+									 : cmd_current(client, *lat, *lon);
+	}
+	if (command == "alerts" && positional.size() == 1) {
+		return cmd_alerts(client, positional[0], limit);
 	}
 
 	print_usage();
+	return 1;
+} catch (const std::exception& ex) {
+	std::cerr << "Invalid argument: " << ex.what() << '\n';
 	return 1;
 }

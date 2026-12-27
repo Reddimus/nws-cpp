@@ -60,33 +60,44 @@ bool icontains(std::string_view hay, std::string_view needle) {
 	return ifind(hay, needle) != std::string_view::npos;
 }
 
-// First signed integer token in `s`, if any.
-std::optional<double> first_int(std::string_view s) {
-	for (std::size_t i = 0; i < s.size(); ++i) {
-		const unsigned char c = static_cast<unsigned char>(s[i]);
-		if (std::isdigit(c) ||
-			(c == '-' && i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1])))) {
-			std::size_t j = i + 1;
-			while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) {
-				++j;
-			}
-			int v = 0;
-			const std::from_chars_result r = std::from_chars(s.data() + i, s.data() + j, v);
-			if (r.ec == std::errc{}) {
-				return static_cast<double>(v);
-			}
-			i = j - 1;
-		}
+// Parse the first whitespace-delimited observed-value token after MAXIMUM/MINIMUM.
+// Missing sentinels ("M", "MM", "MSG") and non-temperature tokens yield nullopt
+// rather than scanning across into the TIME or RECORD columns.
+std::optional<double> first_observed_temp(std::string_view s) {
+	std::size_t start = 0;
+	while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) {
+		++start;
 	}
-	return std::nullopt;
+	if (start >= s.size()) {
+		return std::nullopt;
+	}
+	std::size_t end = start;
+	while (end < s.size() && !std::isspace(static_cast<unsigned char>(s[end]))) {
+		++end;
+	}
+	std::string_view tok = s.substr(start, end - start);
+	// NWS suffixes record-setting or record-tying observed temperatures with 'R' (or '*').
+	if (tok.size() >= 2 && (tok.back() == 'R' || tok.back() == 'r' || tok.back() == '*')) {
+		tok.remove_suffix(1);
+	}
+	int v = 0;
+	const std::from_chars_result r = std::from_chars(tok.data(), tok.data() + tok.size(), v);
+	if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) {
+		return std::nullopt;
+	}
+	return static_cast<double>(v);
 }
 
-// Month number from the first WHOLE word in `line` whose first three
-// letters are a month abbreviation. Word-based (not substring) so e.g.
-// "SUMMARY" does not falsely match "MAR".
+// Month number from the first WHOLE word in `line` that exactly matches a
+// 3-letter abbreviation ("JAN".."DEC", "SEPT") or full month name. Exact word
+// matching avoids false positives on place names like "AUGUSTA", "MARQUETTE",
+// or "JUNEAU".
 int month_num(std::string_view line, std::size_t* month_end = nullptr) {
-	static constexpr std::array<const char*, 12> kM = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-													   "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+	static constexpr std::array<std::string_view, 12> kAbbr = {
+		"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+	static constexpr std::array<std::string_view, 12> kFull = {
+		"JANUARY", "FEBRUARY", "MARCH",		"APRIL",   "MAY",	   "JUNE",
+		"JULY",	   "AUGUST",   "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
 	std::size_t i = 0;
 	while (i < line.size()) {
 		while (i < line.size() && !std::isalpha(static_cast<unsigned char>(line[i]))) {
@@ -96,14 +107,16 @@ int month_num(std::string_view line, std::size_t* month_end = nullptr) {
 		while (j < line.size() && std::isalpha(static_cast<unsigned char>(line[j]))) {
 			++j;
 		}
-		if (j - i >= 3) {
-			std::array<char, 3> w{};
-			for (std::size_t k = 0; k < 3; ++k) {
-				w[k] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[i + k])));
+		const std::size_t len = j - i;
+		if (len >= 3 && len <= 9) {
+			std::array<char, 9> buf{};
+			for (std::size_t k = 0; k < len; ++k) {
+				buf[k] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[i + k])));
 			}
+			const std::string_view word(buf.data(), len);
 			for (int m = 0; m < 12; ++m) {
-				const char* abbr = kM[static_cast<std::size_t>(m)];
-				if (w[0] == abbr[0] && w[1] == abbr[1] && w[2] == abbr[2]) {
+				const std::size_t idx = static_cast<std::size_t>(m);
+				if (word == kAbbr[idx] || word == kFull[idx] || (m == 8 && word == "SEPT")) {
 					if (month_end != nullptr) {
 						*month_end = j;
 					}
@@ -140,6 +153,15 @@ std::optional<int> next_unsigned_int(std::string_view line, std::size_t& pos) {
 	return std::nullopt;
 }
 
+bool is_upper_alnum(char c) noexcept {
+	return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+bool is_non_conus_wmo_header(std::string_view ln) noexcept {
+	return ln.size() >= 11 && (ln.starts_with("CD") || ln.starts_with("CX")) && ln[6] == ' ' &&
+		   (ln[7] == 'P' || ln[7] == 'T');
+}
+
 /// Parse the fixed-width tabular CF6 (Preliminary Local Climatological Data,
 /// WS Form F-6) layout. CF6 differs from CLI by carrying a full month of
 /// daily rows; we return the most recent day with both tmax and tmin present.
@@ -154,6 +176,7 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 	int month = 0;
 	int year = 0;
 	std::string station_3letter;
+	bool non_conus_wmo = false;
 	bool past_data_header = false;
 	int best_day = 0;
 	std::optional<double> best_tmax;
@@ -161,14 +184,20 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 
 	const std::vector<std::string_view> ls = lines_of(product_text);
 	for (std::string_view ln : ls) {
-		// "CF6ATL" -> station_3letter = "ATL"
+		if (!non_conus_wmo && is_non_conus_wmo_header(ln)) {
+			non_conus_wmo = true;
+		}
+
+		// "CF6ATL" / "CF61V4" / "CF6HNL" -> station_3letter
 		if (station_3letter.empty()) {
 			std::size_t cf6_pos = ln.find("CF6");
 			if (cf6_pos != std::string_view::npos && cf6_pos + 6 <= ln.size()) {
-				std::string_view cand = ln.substr(cf6_pos + 3, 3);
-				bool valid = cand.size() == 3;
+				const bool at_boundary = cf6_pos + 6 == ln.size() ||
+										 !std::isalnum(static_cast<unsigned char>(ln[cf6_pos + 6]));
+				const std::string_view cand = ln.substr(cf6_pos + 3, 3);
+				bool valid = at_boundary && cand.size() == 3;
 				for (char c : cand) {
-					if (!std::isupper(static_cast<unsigned char>(c))) {
+					if (!is_upper_alnum(c)) {
 						valid = false;
 						break;
 					}
@@ -179,19 +208,25 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 			}
 		}
 
-		if (month == 0 && icontains(ln, "MONTH:")) {
-			const int m = month_num(ln);
-			if (m != 0) {
-				month = m;
+		if (month == 0) {
+			const std::size_t month_pos = ifind(ln, "MONTH:");
+			if (month_pos != std::string_view::npos) {
+				const int m = month_num(ln.substr(month_pos + 6));
+				if (m != 0) {
+					month = m;
+				}
 			}
 		}
 
-		if (year == 0 && icontains(ln, "YEAR:")) {
-			std::size_t p = 0;
-			while (std::optional<int> v = next_unsigned_int(ln, p)) {
-				if (*v >= 1900 && *v <= 2200) {
-					year = *v;
-					break;
+		if (year == 0) {
+			const std::size_t year_pos = ifind(ln, "YEAR:");
+			if (year_pos != std::string_view::npos) {
+				std::size_t p = year_pos + 5;
+				while (std::optional<int> v = next_unsigned_int(ln, p)) {
+					if (*v >= 1900 && *v <= 2200) {
+						year = *v;
+						break;
+					}
 				}
 			}
 		}
@@ -239,10 +274,11 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 			if (toks.size() < 3) {
 				continue;
 			}
-			// Token 0 must be a day (1..31).
+			// Token 0 must be a complete day integer (1..31).
 			int day = 0;
-			if (std::from_chars(toks[0].data(), toks[0].data() + toks[0].size(), day).ec !=
-					std::errc{} ||
+			const std::from_chars_result day_parsed =
+				std::from_chars(toks[0].data(), toks[0].data() + toks[0].size(), day);
+			if (day_parsed.ec != std::errc{} || day_parsed.ptr != toks[0].data() + toks[0].size() ||
 				day < 1 || day > 31) {
 				continue;
 			}
@@ -252,7 +288,9 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 					return std::nullopt;
 				}
 				int v = 0;
-				if (std::from_chars(t.data(), t.data() + t.size(), v).ec != std::errc{}) {
+				const std::from_chars_result parsed =
+					std::from_chars(t.data(), t.data() + t.size(), v);
+				if (parsed.ec != std::errc{} || parsed.ptr != t.data() + t.size()) {
 					return std::nullopt;
 				}
 				return static_cast<double>(v);
@@ -274,7 +312,7 @@ Result<CliReport> parse_cf6_product_text(std::string_view product_text) {
 	std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, best_day);
 	r.date = buf;
 	if (!station_3letter.empty()) {
-		r.station = "K" + station_3letter; // CONUS K-prefix
+		r.station = non_conus_wmo ? station_3letter : ("K" + station_3letter);
 	}
 	r.tmax_f = best_tmax;
 	r.tmin_f = best_tmin;
@@ -300,64 +338,111 @@ Result<CliReport> parse_cli_product_text(std::string_view product_text) {
 	r.is_corrected = icontains(product_text, "CORRECTED") || icontains(product_text, "...COR");
 
 	const std::vector<std::string_view> ls = lines_of(product_text);
+	std::string cli_site_3letter;
+	std::string fallback_k_icao;
+	bool non_conus_wmo = false;
+	bool seen_temperature = false;
 	bool in_temperature = false;
 	for (std::string_view raw : ls) {
 		std::string_view ln = raw;
 
-		// WMO/AWIPS header: "CDUS41 KOKX 170800" -> capture the K-ICAO.
-		if (r.station.empty()) {
+		// AWIPS PIL line: "CLINYC" or "CLINYC...CORRECTED" -> preferred CLI site id.
+		if (cli_site_3letter.empty()) {
+			std::size_t s = 0;
+			while (s < ln.size() && std::isspace(static_cast<unsigned char>(ln[s]))) {
+				++s;
+			}
+			const std::string_view trimmed = ln.substr(s);
+			if (trimmed.size() >= 6 && trimmed.starts_with("CLI")) {
+				const bool at_boundary =
+					trimmed.size() == 6 || !std::isalnum(static_cast<unsigned char>(trimmed[6]));
+				const std::string_view cand = trimmed.substr(3, 3);
+				bool valid = at_boundary;
+				for (char c : cand) {
+					if (!is_upper_alnum(c)) {
+						valid = false;
+						break;
+					}
+				}
+				if (valid) {
+					cli_site_3letter = std::string(cand);
+				}
+			}
+		}
+
+		// WMO/AWIPS header: "CDUS41 KOKX 170800" (CONUS) or "CDAK47 PAJK 261350" (AK/HI/PR).
+		if (!non_conus_wmo && is_non_conus_wmo_header(ln)) {
+			non_conus_wmo = true;
+		}
+		if (fallback_k_icao.empty()) {
 			std::size_t kpos = ln.find(" K");
-			if (kpos != std::string_view::npos && kpos + 5 <= ln.size()) {
-				std::string_view cand = ln.substr(kpos + 1, 4);
-				bool icao = cand.size() == 4 && cand[0] == 'K';
+			while (kpos != std::string_view::npos && kpos + 5 <= ln.size()) {
+				const bool at_boundary = kpos + 5 == ln.size() ||
+										 !std::isalnum(static_cast<unsigned char>(ln[kpos + 5]));
+				const std::string_view cand = ln.substr(kpos + 1, 4);
+				bool icao = at_boundary && cand.size() == 4 && cand[0] == 'K';
 				for (std::size_t j = 1; j < cand.size() && icao; ++j) {
 					if (!std::isupper(static_cast<unsigned char>(cand[j]))) {
 						icao = false;
 					}
 				}
 				if (icao) {
-					r.station = std::string(cand);
+					fallback_k_icao = std::string(cand);
+					break;
+				}
+				kpos = ln.find(" K", kpos + 1);
+			}
+		}
+
+		// "CLIMATE SUMMARY FOR MAY 16 2026" / "...FOR DECEMBER 25 2026..."
+		if (r.date.empty()) {
+			const std::size_t for_pos = ifind(ln, "FOR ");
+			if (for_pos != std::string_view::npos) {
+				const std::string_view after_for = ln.substr(for_pos + 4);
+				std::size_t month_end = 0;
+				const int mm = month_num(after_for, &month_end);
+				if (mm != 0) {
+					std::optional<int> dd;
+					std::optional<int> yyyy;
+					// Scan the day and year after the month.
+					std::size_t p = month_end;
+					while (std::optional<int> v = next_unsigned_int(after_for, p)) {
+						if (!dd && *v >= 1 && *v <= 31) {
+							dd = v;
+						} else if (!yyyy && *v >= 1900 && *v <= 2200) {
+							yyyy = v;
+						}
+					}
+					if (dd && yyyy) {
+						char buf[11];
+						std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", *yyyy, mm, *dd);
+						r.date = buf;
+					}
 				}
 			}
 		}
 
-		// "CLIMATE SUMMARY FOR MAY 16 2026" / "...FOR MAY 16 2026"
-		if (r.date.empty() && icontains(ln, "FOR ") && month_num(ln) != 0) {
-			std::size_t month_end = 0;
-			const int mm = month_num(ln, &month_end);
-			std::optional<double> dd;
-			std::optional<double> yyyy;
-			// Scan the day and year after the month.
-			std::size_t p = month_end;
-			while (std::optional<int> v = next_unsigned_int(ln, p)) {
-				if (!dd && *v >= 1 && *v <= 31) {
-					dd = static_cast<double>(*v);
-				} else if (!yyyy && *v >= 1900 && *v <= 2200) {
-					yyyy = static_cast<double>(*v);
-				}
-			}
-			if (dd && yyyy) {
-				char buf[11];
-				std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", static_cast<int>(*yyyy), mm,
-							  static_cast<int>(*dd));
-				r.date = buf;
-			}
-		}
-
-		if (icontains(ln, "TEMPERATURE")) {
+		if (!seen_temperature && icontains(ln, "TEMPERATURE")) {
+			seen_temperature = true;
 			in_temperature = true;
 			continue;
 		}
 		if (in_temperature && (icontains(ln, "PRECIPITATION") || icontains(ln, "WIND") ||
-							   icontains(ln, "RELATIVE"))) {
+							   icontains(ln, "RELATIVE") || icontains(ln, "NORMALS"))) {
 			in_temperature = false;
 		}
 		if (in_temperature && !r.tmax_f && icontains(ln, "MAXIMUM")) {
-			r.tmax_f = first_int(ln.substr(ifind(ln, "MAXIMUM") + 7));
+			r.tmax_f = first_observed_temp(ln.substr(ifind(ln, "MAXIMUM") + 7));
 		}
 		if (in_temperature && !r.tmin_f && icontains(ln, "MINIMUM")) {
-			r.tmin_f = first_int(ln.substr(ifind(ln, "MINIMUM") + 7));
+			r.tmin_f = first_observed_temp(ln.substr(ifind(ln, "MINIMUM") + 7));
 		}
+	}
+
+	if (!cli_site_3letter.empty()) {
+		r.station = non_conus_wmo ? cli_site_3letter : ("K" + cli_site_3letter);
+	} else if (!fallback_k_icao.empty()) {
+		r.station = std::move(fallback_k_icao);
 	}
 
 	if (r.station.empty() && r.date.empty() && !r.tmax_f && !r.tmin_f) {

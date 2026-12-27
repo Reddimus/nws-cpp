@@ -13,18 +13,60 @@ cd nws-cpp
 
 # Ubuntu 24.04 build dependencies
 sudo apt install -y build-essential pkg-config clang-format \
-    libssl-dev libcurl4-openssl-dev doxygen
+    libssl-dev libcurl4-openssl-dev doxygen graphviz
 
 # macOS build dependencies
-brew install cmake curl clang-format doxygen
+brew install cmake curl clang-format doxygen graphviz
 
 make build
 make test
 ```
 
 Use CMake 3.31+ (Ubuntu 24.04's apt package 3.28 is too old; GitHub runners and
-Homebrew ship 3.31+). Windows builds use vcpkg; see `.github/workflows/ci.yml`
-for the exact PowerShell steps.
+Homebrew ship 3.31+).
+
+## Windows 11 and Ubuntu on WSL
+
+Run these commands from the repository root. Each platform needs its own build directory.
+
+### Windows 11 or later (x64)
+
+Install Visual Studio 2022 17.14+ with **Desktop development with C++**, Git, Python 3,
+Ninja and CMake 3.31+. From Start, open **x64 Native Tools Command Prompt
+for VS 2022** and run `powershell -NoProfile`. Check that `$env:VSCMD_ARG_TGT_ARCH`
+prints `x64` and `cl` reports version 19.44 or newer for x64.
+If `cmake --version` selects an older bundled copy, put the newer CMake
+`bin` directory first on `PATH` in that shell. Set `$env:VCPKG_ROOT` to a
+[bootstrapped vcpkg checkout](https://learn.microsoft.com/vcpkg/get_started/get-started).
+CMake installs dependencies from `vcpkg.json` on the first configure.
+
+```powershell
+cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DNWS_BUILD_CLI=ON
+cmake --build build-windows --parallel 4
+ctest --test-dir build-windows --output-on-failure
+```
+
+### Ubuntu on WSL 2
+
+Use Ubuntu 24.04 or 26.04 with GCC 13+ and CMake 3.31+. Clone with Linux Git
+under `~/src` and run the commands in Ubuntu.
+Ubuntu 24.04 ships CMake 3.28, so the commands below install a newer copy with pipx.
+
+```bash
+sudo apt update
+sudo apt install build-essential git cmake ninja-build pkg-config python3 pipx \
+  libcurl4-openssl-dev openssl
+. /etc/os-release
+if [ "$VERSION_ID" = "24.04" ]; then
+  pipx install 'cmake>=3.31'
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+cmake -S . -B build-wsl -G Ninja -DCMAKE_BUILD_TYPE=Release -DNWS_BUILD_CLI=ON
+cmake --build build-wsl --parallel 4
+ctest --test-dir build-wsl --output-on-failure
+```
 
 ## Local Workflow
 
@@ -43,6 +85,11 @@ make clean                                            # Remove build/ and docs/h
 Always run `make format && make lint` and `npx --yes markdownlint-cli2 "**/*.md"`
 before opening a pull request. If your `clang-format` binary lives at a custom
 path, pass `CLANG_FORMAT=/path/to/clang-format`.
+
+With Python 3.8+ installed, `make test CMAKE_ARGS="-DNWS_BUILD_CLI=ON"` also
+checks CLI arguments against local fixtures. If the `openssl` command is
+available, CTest generates a temporary certificate for a loopback HTTPS
+redirect test. Neither test contacts the NWS API.
 
 ## Sanitizers (ASan + UBSan and TSan)
 

@@ -18,6 +18,7 @@ target_link_libraries(nws_tests PRIVATE
     GTest::gtest_main GTest::gmock
 )
 target_compile_definitions(nws_tests PRIVATE
+    NWS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     NWS_FUZZ_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus"
 )
 nws_apply_warnings(nws_tests)
@@ -27,6 +28,31 @@ if(WIN32)
 endif()
 include(GoogleTest)
 gtest_discover_tests(nws_tests)
+
+# Exercise real clients on loopback without requiring TLS tools to build the SDK.
+find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    set(loopback_test "${CMAKE_CURRENT_SOURCE_DIR}/test_loopback.py")
+    if(NWS_BUILD_CLI)
+        add_test(NAME nws_cli_arguments COMMAND Python3::Interpreter
+            "${loopback_test}" Loopback.test_cli $<TARGET_FILE:nws_cli>)
+        set_tests_properties(nws_cli_arguments PROPERTIES TIMEOUT 30)
+    endif()
+    find_program(NWS_OPENSSL_EXECUTABLE openssl)
+    if(NWS_OPENSSL_EXECUTABLE)
+        add_executable(nws_https_redirect test_https_redirect.cpp)
+        target_link_libraries(nws_https_redirect PRIVATE nws_http)
+        nws_apply_warnings(nws_https_redirect)
+        add_test(NAME nws_https_redirect COMMAND Python3::Interpreter
+            "${loopback_test}" Loopback.test_https_redirect
+            $<TARGET_FILE:nws_https_redirect> "${NWS_OPENSSL_EXECUTABLE}")
+        set_tests_properties(nws_https_redirect PROPERTIES TIMEOUT 45)
+    else()
+        message(STATUS "openssl command unavailable, skipping the HTTPS redirect test")
+    endif()
+else()
+    message(STATUS "Python 3.8+ unavailable, skipping the CLI and HTTPS loopback tests")
+endif()
 
 # Glaze deserializer tests — verifies the migration's parse output matches
 # the documented NWS response shape and the pre-migration null-safety

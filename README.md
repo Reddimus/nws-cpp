@@ -9,7 +9,7 @@
 
 **nws-cpp** is a modern C++23 software development kit for the U.S. [National Weather Service API](https://api.weather.gov/) (`api.weather.gov`).
 
-Whether you are building a desktop weather dashboard, an aviation or severe-weather monitor, or a climate-data pipeline, `nws-cpp` gives your C++ application direct, strongly typed access to every public NWS endpoint — forecasts, live station observations, severe alerts, radar metadata, aviation advisories, NOAA Weather Radio scripts, and daily climate reports — with **no API key required**. Errors are returned cleanly through `std::expected<T, Error>` rather than thrown as exceptions, built-in rate limiting and backoff protect upstream quotas, and the internal JSON engine stays completely hidden from your public headers.
+Whether you are building a desktop weather dashboard, an aviation or severe-weather monitor, or a climate-data pipeline, `nws-cpp` gives your C++ application direct, strongly typed access to all 69 endpoints in the pinned NWS OpenAPI v3.12.2 specification — forecasts, live station observations, severe alerts, radar metadata, aviation advisories, NOAA Weather Radio scripts, and daily climate reports — with **no API key required**. Errors are returned cleanly through `std::expected<T, Error>` rather than thrown as exceptions, built-in rate limiting and backoff protect upstream quotas, and the internal JSON engine stays completely hidden from your public headers.
 
 ## Visual Tour
 
@@ -107,9 +107,9 @@ int main() {
 - **WMO unit conversion & text parsers**: Typed `Unit` / `QuantitativeValue` conversions plus `CliReport` (CLI / CF6 / IEM) and `NbpStation` probabilistic bulletin parsers.
 - **Built-in resilience**: Token-bucket rate limiter, exponential backoff with jitter, and thread-safe TTL `LruCache` for coordinate lookups.
 
-## Complete API Surface (69/69 OpenAPI Operations)
+## Complete API Surface (69/69 OpenAPI v3.12.2 Operations)
 
-Every endpoint in the upstream [OpenAPI specification](https://api.weather.gov/openapi.json) is wrapped by `nws::NWSClient`:
+Every endpoint in the pinned [OpenAPI v3.12.2 specification](https://api.weather.gov/openapi.json) is wrapped by `nws::NWSClient`:
 
 | Category | Count | OpenAPI Paths & `NWSClient` Methods |
 |----------|-------|-------------------------------------|
@@ -144,11 +144,13 @@ Every endpoint in the upstream [OpenAPI specification](https://api.weather.gov/o
 | **GCC** | GCC 13+ (libstdc++) |
 | **Clang** | Clang 18+ with libc++ 18+, or Clang 19+ with libstdc++ |
 | **AppleClang** | Xcode 16+ (AppleClang 16+) |
-| **MSVC** | Visual Studio 2022 17.8+ (MSVC 19.38+) |
+| **MSVC** | Visual Studio 2022 17.14+ (MSVC 19.44+) |
 | **CMake** | 3.31+ |
 | **libcurl** | 7.85+ (thread-safe `curl_global_init`) |
 
 ## Building & Integration
+
+[Build and test from source on Windows 11 or Ubuntu under WSL 2](CONTRIBUTING.md#windows-11-and-ubuntu-on-wsl).
 
 ### Local Make Targets
 
