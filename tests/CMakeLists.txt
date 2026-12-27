@@ -15,7 +15,7 @@ add_executable(nws_tests
 )
 target_link_libraries(nws_tests PRIVATE
     nws_core nws_http nws_models nws_api
-    GTest::gtest_main GTest::gmock
+    GTest::gtest_main
 )
 target_compile_definitions(nws_tests PRIVATE
     NWS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -74,4 +74,5 @@ if(NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER OR NWS_BUILD_FUZZERS OR 
 else()
     add_test(NAME nws_parse_benchmark COMMAND nws_parse_benchmark $<$<CONFIG:Debug>:--no-timing>)
 endif()
-set_tests_properties(nws_parse_benchmark PROPERTIES TIMEOUT 30)
+# Keep the throughput measurement free of competing test processes.
+set_tests_properties(nws_parse_benchmark PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 //
 // Microbenchmark: parse a representative NWS gridpoint-forecast response
-// 1k times and report wall-clock. Used as a parse-throughput regression
-// guard with `ctest --timeout` and an absolute upper bound on us/op.
+// 1k times and report wall-clock time. CTest bounds the whole run and
+// the Release guard limits the median time per parse.
 //
 // Why gridpoint-forecast as the bench target: this is the hot path for
 // kalshi-trader and polymarket-trader, which fetch gridpoint forecasts
@@ -27,6 +27,8 @@
 
 #include "nws/models/gridpoint.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -107,8 +109,9 @@ int main(int argc, char** argv) {
 	}
 
 	std::chrono::nanoseconds glaze_total{0};
+	std::array<std::chrono::nanoseconds, kIterations> samples{};
 	std::size_t glaze_checksum = 0;
-	for (int i = 0; i < kIterations; ++i) {
+	for (std::chrono::nanoseconds& sample : samples) {
 		nws::GridpointResponse resp;
 		std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
 		nws::Result<void> r = nws::deserialize_gridpoint_response(payload, resp);
@@ -117,7 +120,8 @@ int main(int argc, char** argv) {
 			std::fprintf(stderr, "glaze parse failed: %s\n", r.error().message.c_str());
 			return 1;
 		}
-		glaze_total += (t1 - t0);
+		sample = t1 - t0;
+		glaze_total += sample;
 		if (resp.properties.temperature) {
 			glaze_checksum += resp.properties.temperature->values.size();
 		}
@@ -133,13 +137,20 @@ int main(int argc, char** argv) {
 	const double glaze_ms = glaze_total.count() / 1e6;
 	const double us_per_op = (glaze_total.count() / 1e3) / kIterations;
 
+	// Every iteration parses the same payload. A scheduling pause can skew
+	// the mean on a busy runner without slowing the typical parse.
+	std::ranges::sort(samples);
+	constexpr std::size_t middle = kIterations / 2;
+	const double median_us = (samples[middle - 1] + samples[middle]).count() / 2e3;
+
 	std::printf("parse_benchmark: payload=%zuB iters=%d\n", payload.size(), kIterations);
 	std::printf("  glaze: %8.3f ms total  (%8.3f us/op)\n", glaze_ms, us_per_op);
+	std::printf("  median: %8.3f us/op\n", median_us);
 
-	// Coarse Release guard; instrumented and Debug builds check the output only.
+	// Instrumented and Debug builds check the output only.
 	constexpr double kMaxUsPerOp = 600.0;
-	if (check_timing && us_per_op > kMaxUsPerOp) {
-		std::fprintf(stderr, "REGRESSION: %.3f us/op exceeds cap of %.0f us/op\n", us_per_op,
+	if (check_timing && median_us > kMaxUsPerOp) {
+		std::fprintf(stderr, "REGRESSION: median %.3f us/op exceeds cap of %.0f us/op\n", median_us,
 					 kMaxUsPerOp);
 		return 1;
 	}
