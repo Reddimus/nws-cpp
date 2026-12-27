@@ -1,9 +1,9 @@
 // Copyright (c) 2026 PredictionMarketsAI
 // SPDX-License-Identifier: MIT
 //
-// Microbenchmark: parse a representative NWS gridpoint-forecast response
-// 1k times and report wall-clock time. CTest bounds the whole run and
-// the Release guard limits the median time per parse.
+// Microbenchmark: time 1,000 parses of an NWS gridpoint-forecast response
+// in Release. CTest bounds the whole run and the Release guard limits
+// the median time per parse.
 //
 // Why gridpoint-forecast as the bench target: this is the hot path for
 // kalshi-trader and polymarket-trader, which fetch gridpoint forecasts
@@ -28,13 +28,13 @@
 #include "nws/models/gridpoint.hpp"
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -100,16 +100,18 @@ std::string make_payload() {
 int main(int argc, char** argv) {
 	const bool check_timing = argc < 2 || std::string_view(argv[1]) != "--no-timing";
 	const std::string payload = make_payload();
-	constexpr int kIterations = 1000;
+	// Untimed builds check the same payload and checksum without repeating
+	// the full benchmark under instrumentation.
+	const std::size_t iterations = check_timing ? 1000 : 10;
 
 	// Warmup — let the allocator and CPU settle.
-	for (int i = 0; i < 50; ++i) {
+	for (int i = 0; check_timing && i < 50; ++i) {
 		nws::GridpointResponse warm;
 		(void)nws::deserialize_gridpoint_response(payload, warm);
 	}
 
 	std::chrono::nanoseconds glaze_total{0};
-	std::array<std::chrono::nanoseconds, kIterations> samples{};
+	std::vector<std::chrono::nanoseconds> samples(iterations);
 	std::size_t glaze_checksum = 0;
 	for (std::chrono::nanoseconds& sample : samples) {
 		nws::GridpointResponse resp;
@@ -128,22 +130,22 @@ int main(int argc, char** argv) {
 	}
 
 	// 14 layers x 50 points and we only checksum temperature (50/iter)
-	if (glaze_checksum != static_cast<std::size_t>(50) * kIterations) {
-		std::fprintf(stderr, "checksum mismatch: glaze=%zu (expected %d)\n", glaze_checksum,
-					 50 * kIterations);
+	if (glaze_checksum != 50 * iterations) {
+		std::fprintf(stderr, "checksum mismatch: glaze=%zu (expected %zu)\n", glaze_checksum,
+					 50 * iterations);
 		return 1;
 	}
 
 	const double glaze_ms = glaze_total.count() / 1e6;
-	const double us_per_op = (glaze_total.count() / 1e3) / kIterations;
+	const double us_per_op = (glaze_total.count() / 1e3) / iterations;
 
 	// Every iteration parses the same payload. A scheduling pause can skew
 	// the mean on a busy runner without slowing the typical parse.
 	std::ranges::sort(samples);
-	constexpr std::size_t middle = kIterations / 2;
+	const std::size_t middle = iterations / 2;
 	const double median_us = (samples[middle - 1] + samples[middle]).count() / 2e3;
 
-	std::printf("parse_benchmark: payload=%zuB iters=%d\n", payload.size(), kIterations);
+	std::printf("parse_benchmark: payload=%zuB iters=%zu\n", payload.size(), iterations);
 	std::printf("  glaze: %8.3f ms total  (%8.3f us/op)\n", glaze_ms, us_per_op);
 	std::printf("  median: %8.3f us/op\n", median_us);
 

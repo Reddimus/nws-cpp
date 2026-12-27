@@ -213,15 +213,17 @@ jobs:
           git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet --depth 1 origin $baseline
           git -C "$env:VCPKG_INSTALLATION_ROOT" checkout --quiet --detach $baseline
           & "$env:VCPKG_INSTALLATION_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          # MSBuild schedules projects. Let MSVC compile two files per project.
           cmake -S . -B build `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_CXX_FLAGS_INIT=/MP2 `
             -DNWS_BUILD_CLI=ON `
             -DNWS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
         shell: pwsh
-        run: cmake --build build --config Release -j
+        run: cmake --build build --config Release --parallel 2
 
       - name: Test
         shell: pwsh
