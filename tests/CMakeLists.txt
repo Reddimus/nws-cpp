@@ -15,7 +15,7 @@ add_executable(nws_tests
 )
 target_link_libraries(nws_tests PRIVATE
     nws_core nws_http nws_models nws_api
-    GTest::gtest_main GTest::gmock
+    GTest::gtest_main
 )
 target_compile_definitions(nws_tests PRIVATE
     NWS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -69,9 +69,14 @@ add_test(NAME nws_glaze_test COMMAND nws_glaze_test)
 add_executable(nws_parse_benchmark parse_benchmark.cpp)
 target_link_libraries(nws_parse_benchmark PRIVATE nws_models)
 nws_apply_warnings(nws_parse_benchmark)
-if(NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER OR NWS_BUILD_FUZZERS OR NWS_ENABLE_COVERAGE)
+# Keep hardware-dependent limits opt-in for local CTest runs. Release CI
+# enables them explicitly. The standalone benchmark always times by default.
+option(NWS_CHECK_PARSE_TIMING "Enforce the parser time limit in Release tests" OFF)
+if(NOT NWS_CHECK_PARSE_TIMING OR NWS_ENABLE_SANITIZERS OR NWS_ENABLE_THREAD_SANITIZER
+   OR NWS_BUILD_FUZZERS OR NWS_ENABLE_COVERAGE)
     add_test(NAME nws_parse_benchmark COMMAND nws_parse_benchmark --no-timing)
 else()
     add_test(NAME nws_parse_benchmark COMMAND nws_parse_benchmark $<$<CONFIG:Debug>:--no-timing>)
+    set_tests_properties(nws_parse_benchmark PROPERTIES RUN_SERIAL TRUE)
 endif()
 set_tests_properties(nws_parse_benchmark PROPERTIES TIMEOUT 30)

@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:abort_on_error=1
   UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
@@ -17,6 +21,9 @@ env:
 jobs:
   build-linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: &compiler-env
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -27,13 +34,25 @@ jobs:
             build-essential pkg-config clang-format \
             libcurl4-openssl-dev
 
+      - &ccache
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af
+        with:
+          key: ${{ github.job }}-${{ runner.arch }}
+          max-size: 64M
+          # PRs can restore main's cache without saving a copy on each update.
+          save: ${{ github.event_name == 'push' }}
+
       - name: Build and test
         run: |
-          make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON -DNWS_BUILD_BENCHMARKS=ON"
+          make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON -DNWS_BUILD_CLI=ON -DNWS_BUILD_BENCHMARKS=ON"
           ./build/benchmarks/nws_benchmarks --benchmark_dry_run=true
           ./build/apps/nws_cli --help >/dev/null
 
       - name: Consumer builds
+        env: &consumer-env
+          # Normalize the random build directory in compiler cache keys.
+          TMPDIR: ${{ runner.temp }}
+          CCACHE_BASEDIR: ${{ runner.temp }}
         run: make consumers
 
       - name: Lint
@@ -41,6 +60,8 @@ jobs:
 
   build-linux-arm64:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env: *compiler-env
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -50,14 +71,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libcurl4-openssl-dev
 
+      - *ccache
+
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON"
+        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON"
 
       - name: Consumer builds
+        env: *consumer-env
         run: make consumers
 
   sanitizers-linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *compiler-env
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -66,25 +92,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libcurl4-openssl-dev
+
+      - *ccache
 
       - name: Build and test (ASan + UBSan)
         run: |
           cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
             -DNWS_ENABLE_SANITIZERS=ON -DNWS_ENABLE_LTO=OFF \
-            -DNWS_WARNINGS_AS_ERRORS=ON
+            -DNWS_BUILD_EXAMPLES=OFF -DNWS_WARNINGS_AS_ERRORS=ON
           cmake --build build-asan -j
-          ctest --test-dir build-asan --output-on-failure
+          ctest --test-dir build-asan --output-on-failure --no-tests=error --parallel 4
 
       - name: Build and test (TSan)
         run: |
           cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug \
             -DNWS_ENABLE_THREAD_SANITIZER=ON -DNWS_ENABLE_LTO=OFF \
-            -DNWS_WARNINGS_AS_ERRORS=ON
+            -DNWS_BUILD_EXAMPLES=OFF -DNWS_WARNINGS_AS_ERRORS=ON
           cmake --build build-tsan -j
-          ctest --test-dir build-tsan --output-on-failure
+          ctest --test-dir build-tsan --output-on-failure --no-tests=error --parallel 4
 
   build-linux-clang19:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *compiler-env
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -93,6 +123,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang-19 libclang-rt-19-dev pkg-config libcurl4-openssl-dev
+
+      - *ccache
 
       - name: Build with libFuzzer instrumentation
         env:
@@ -104,10 +136,11 @@ jobs:
           cmake --build build-fuzz -j
 
       - name: Test and replay fuzz corpora
-        run: ctest --test-dir build-fuzz --output-on-failure
+        run: ctest --test-dir build-fuzz --output-on-failure --no-tests=error --parallel 4
 
   clang-tidy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -127,11 +160,13 @@ jobs:
           cmake -S . -B build-tidy -DCMAKE_BUILD_TYPE=Debug \
             -DNWS_BUILD_TESTS=OFF -DNWS_BUILD_EXAMPLES=OFF \
             -DNWS_ENABLE_LTO=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          find src -name '*.cpp' -print0 | xargs -0 -n 1 \
+          find src -name '*.cpp' -print0 | xargs -0 -n 1 -P 4 \
             clang-tidy-18 -p build-tidy --warnings-as-errors='*'
 
   build-macos:
     runs-on: macos-latest
+    timeout-minutes: 30
+    env: *compiler-env
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -140,10 +175,13 @@ jobs:
           brew install pkg-config curl clang-format
           echo "CMAKE_PREFIX_PATH=$(brew --prefix curl)" >> "$GITHUB_ENV"
 
+      - *ccache
+
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON"
+        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON -DNWS_BUILD_CLI=ON"
 
       - name: Consumer builds
+        env: *consumer-env
         run: make consumers
 
       - name: Lint
@@ -152,33 +190,52 @@ jobs:
   build-windows:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\.vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      # A runner image update can change the compiler ABI. Let vcpkg reuse
+      # compatible binaries and save newly built packages under the new key.
+      - name: Read the runner image version
+        id: image
+        shell: pwsh
+        run: '"version=$env:ImageVersion" >> $env:GITHUB_OUTPUT'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ runner.arch }}-windows-${{ steps.image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.arch }}-windows-
 
       - name: Configure with vcpkg manifest
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force .vcpkg-cache | Out-Null
           $baseline = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
           git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet --depth 1 origin $baseline
           git -C "$env:VCPKG_INSTALLATION_ROOT" checkout --quiet --detach $baseline
           & "$env:VCPKG_INSTALLATION_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          # MSBuild schedules projects. Let MSVC compile two files per project.
           cmake -S . -B build `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_CXX_FLAGS_INIT=/MP2 `
+            -DNWS_CHECK_PARSE_TIMING=ON `
             -DNWS_BUILD_CLI=ON `
             -DNWS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
         shell: pwsh
-        run: cmake --build build --config Release -j
+        run: cmake --build build --config Release --parallel 2
 
       - name: Test
         shell: pwsh
-        run: ctest --test-dir build --output-on-failure -C Release
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 -C Release
 
   markdown-lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: DavidAnson/markdownlint-cli2-action@ded1f9488f68a970bc66ea5619e13e9b52e601cd # v23

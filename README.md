@@ -173,6 +173,7 @@ make clean          # Remove build and documentation artifacts
 | `NWS_BUILD_TESTS` | Top-level only | Build GoogleTest unit, OpenAPI, corpus, and property tests |
 | `NWS_BUILD_EXAMPLES` | Top-level only | Build runnable example programs |
 | `NWS_BUILD_BENCHMARKS` | `OFF` | Build Google Benchmark allocation & throughput suites |
+| `NWS_CHECK_PARSE_TIMING` | `OFF` | Enforce the parser time limit in Release CTest runs. CI enables this. `make bench` checks timing independently. |
 | `NWS_BUILD_FUZZERS` | `OFF` | Build LLVM Clang `libFuzzer` harnesses (ASan+UBSan) |
 | `NWS_BUILD_CLI` | `OFF` | Build the lightweight `nws_cli` command-line tool |
 | `NWS_ENABLE_LTO` | Top-level only | Link-time optimization for Release builds |

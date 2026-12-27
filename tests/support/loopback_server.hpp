@@ -117,7 +117,10 @@ public:
 			throw std::runtime_error("bind() or listen() failed");
 		}
 		socket_detail::AddressLength length = sizeof(address);
-		(void)::getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &length);
+		if (::getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
+			socket_detail::close_socket(listener_);
+			throw std::runtime_error("getsockname() failed");
+		}
 		port_ = ntohs(address.sin_port);
 		thread_ = std::thread([this] { serve(); });
 	}

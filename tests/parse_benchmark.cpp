@@ -98,10 +98,11 @@ std::string make_payload() {
 int main(int argc, char** argv) {
 	const bool check_timing = argc < 2 || std::string_view(argv[1]) != "--no-timing";
 	const std::string payload = make_payload();
-	constexpr int kIterations = 1000;
+	// Untimed checks validate the same payload without repeating the full benchmark.
+	const int kIterations = check_timing ? 1000 : 10;
 
 	// Warmup — let the allocator and CPU settle.
-	for (int i = 0; i < 50; ++i) {
+	for (int i = 0; check_timing && i < 50; ++i) {
 		nws::GridpointResponse warm;
 		(void)nws::deserialize_gridpoint_response(payload, warm);
 	}
