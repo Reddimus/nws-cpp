@@ -144,7 +144,7 @@ Every endpoint in the pinned [OpenAPI v3.12.2 specification](https://api.weather
 | **GCC** | GCC 13+ (libstdc++) |
 | **Clang** | Clang 18+ with libc++ 18+, or Clang 19+ with libstdc++ |
 | **AppleClang** | Xcode 16+ (AppleClang 16+) |
-| **MSVC** | Visual Studio 2022 17.8+ (MSVC 19.38+) |
+| **MSVC** | Visual Studio 2022 17.14+ (MSVC 19.44+) |
 | **CMake** | 3.31+ |
 | **libcurl** | 7.85+ (thread-safe `curl_global_init`) |
 
