@@ -1,9 +1,9 @@
 // Copyright (c) 2026 PredictionMarketsAI
 // SPDX-License-Identifier: MIT
 //
-// Microbenchmark: time 1,000 parses of an NWS gridpoint-forecast response
-// in Release. CTest bounds the whole run and the Release guard limits
-// the median time per parse.
+// Microbenchmark: parse a representative NWS gridpoint-forecast response
+// 1k times and report wall-clock. Used as a parse-throughput regression
+// guard with `ctest --timeout` and an absolute upper bound on us/op.
 //
 // Why gridpoint-forecast as the bench target: this is the hot path for
 // kalshi-trader and polymarket-trader, which fetch gridpoint forecasts
@@ -27,14 +27,12 @@
 
 #include "nws/models/gridpoint.hpp"
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace {
 
@@ -100,9 +98,8 @@ std::string make_payload() {
 int main(int argc, char** argv) {
 	const bool check_timing = argc < 2 || std::string_view(argv[1]) != "--no-timing";
 	const std::string payload = make_payload();
-	// Untimed builds check the same payload and checksum without repeating
-	// the full benchmark under instrumentation.
-	const std::size_t iterations = check_timing ? 1000 : 10;
+	// Untimed checks validate the same payload without repeating the full benchmark.
+	const int kIterations = check_timing ? 1000 : 10;
 
 	// Warmup — let the allocator and CPU settle.
 	for (int i = 0; check_timing && i < 50; ++i) {
@@ -111,9 +108,8 @@ int main(int argc, char** argv) {
 	}
 
 	std::chrono::nanoseconds glaze_total{0};
-	std::vector<std::chrono::nanoseconds> samples(iterations);
 	std::size_t glaze_checksum = 0;
-	for (std::chrono::nanoseconds& sample : samples) {
+	for (int i = 0; i < kIterations; ++i) {
 		nws::GridpointResponse resp;
 		std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
 		nws::Result<void> r = nws::deserialize_gridpoint_response(payload, resp);
@@ -122,37 +118,29 @@ int main(int argc, char** argv) {
 			std::fprintf(stderr, "glaze parse failed: %s\n", r.error().message.c_str());
 			return 1;
 		}
-		sample = t1 - t0;
-		glaze_total += sample;
+		glaze_total += (t1 - t0);
 		if (resp.properties.temperature) {
 			glaze_checksum += resp.properties.temperature->values.size();
 		}
 	}
 
 	// 14 layers x 50 points and we only checksum temperature (50/iter)
-	if (glaze_checksum != 50 * iterations) {
-		std::fprintf(stderr, "checksum mismatch: glaze=%zu (expected %zu)\n", glaze_checksum,
-					 50 * iterations);
+	if (glaze_checksum != static_cast<std::size_t>(50) * kIterations) {
+		std::fprintf(stderr, "checksum mismatch: glaze=%zu (expected %d)\n", glaze_checksum,
+					 50 * kIterations);
 		return 1;
 	}
 
 	const double glaze_ms = glaze_total.count() / 1e6;
-	const double us_per_op = (glaze_total.count() / 1e3) / iterations;
+	const double us_per_op = (glaze_total.count() / 1e3) / kIterations;
 
-	// Every iteration parses the same payload. A scheduling pause can skew
-	// the mean on a busy runner without slowing the typical parse.
-	std::ranges::sort(samples);
-	const std::size_t middle = iterations / 2;
-	const double median_us = (samples[middle - 1] + samples[middle]).count() / 2e3;
-
-	std::printf("parse_benchmark: payload=%zuB iters=%zu\n", payload.size(), iterations);
+	std::printf("parse_benchmark: payload=%zuB iters=%d\n", payload.size(), kIterations);
 	std::printf("  glaze: %8.3f ms total  (%8.3f us/op)\n", glaze_ms, us_per_op);
-	std::printf("  median: %8.3f us/op\n", median_us);
 
-	// Instrumented and Debug builds check the output only.
+	// Coarse Release guard; instrumented and Debug builds check the output only.
 	constexpr double kMaxUsPerOp = 600.0;
-	if (check_timing && median_us > kMaxUsPerOp) {
-		std::fprintf(stderr, "REGRESSION: median %.3f us/op exceeds cap of %.0f us/op\n", median_us,
+	if (check_timing && us_per_op > kMaxUsPerOp) {
+		std::fprintf(stderr, "REGRESSION: %.3f us/op exceeds cap of %.0f us/op\n", us_per_op,
 					 kMaxUsPerOp);
 		return 1;
 	}

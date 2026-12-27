@@ -38,10 +38,13 @@ jobs:
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af
         with:
           key: ${{ github.job }}-${{ runner.arch }}
+          max-size: 64M
+          # PRs can restore main's cache without saving a copy on each update.
+          save: ${{ github.event_name == 'push' }}
 
       - name: Build and test
         run: |
-          make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON -DNWS_BUILD_BENCHMARKS=ON"
+          make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON -DNWS_BUILD_CLI=ON -DNWS_BUILD_BENCHMARKS=ON"
           ./build/benchmarks/nws_benchmarks --benchmark_dry_run=true
           ./build/apps/nws_cli --help >/dev/null
 
@@ -71,7 +74,7 @@ jobs:
       - *ccache
 
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON"
+        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON"
 
       - name: Consumer builds
         env: *consumer-env
@@ -175,7 +178,7 @@ jobs:
       - *ccache
 
       - name: Build and test
-        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_BUILD_CLI=ON"
+        run: make test CMAKE_ARGS="-DNWS_WARNINGS_AS_ERRORS=ON -DNWS_CHECK_PARSE_TIMING=ON -DNWS_BUILD_CLI=ON"
 
       - name: Consumer builds
         env: *consumer-env
@@ -218,6 +221,7 @@ jobs:
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DCMAKE_CXX_FLAGS_INIT=/MP2 `
+            -DNWS_CHECK_PARSE_TIMING=ON `
             -DNWS_BUILD_CLI=ON `
             -DNWS_WARNINGS_AS_ERRORS=ON
 
