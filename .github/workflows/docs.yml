@@ -19,8 +19,10 @@ on:
 permissions:
   contents: read
 
+# Serialize main builds through deployment so an older build cannot publish last.
+# PRs and manual builds of other refs cannot displace a pending Pages update.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('docs-{0}', github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -52,9 +54,6 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
