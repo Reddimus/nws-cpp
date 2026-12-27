@@ -68,6 +68,7 @@ class Loopback(unittest.TestCase):
                 (("alerts", "KS", "--base-url", ""), "Invalid --base-url value"),
                 (("forecast", "39.7junk", "-97"), "Invalid coordinates"),
                 (("current", "39", "-97.1junk"), "Invalid coordinates"),
+                (("current", "invalid", "-97"), "Invalid argument:"),
             ]:
                 with self.subTest(args=args):
                     result = cli(*args)

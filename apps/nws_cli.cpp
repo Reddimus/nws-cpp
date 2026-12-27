@@ -188,7 +188,7 @@ int cmd_alerts(nws::NWSClient& client, const std::string& area, std::size_t max_
 
 } // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
 	if (argc < 2) {
 		print_usage();
 		return 1;
@@ -270,33 +270,23 @@ int main(int argc, char** argv) {
 	}
 
 	nws::NWSClient client = make_client(base_url);
-	try {
-		if (command == "forecast" && positional.size() == 2) {
-			const std::optional<double> lat = parse_double_strict(positional[0]);
-			const std::optional<double> lon = parse_double_strict(positional[1]);
-			if (!lat || !lon) {
-				std::cerr << "Invalid coordinates\n";
-				return 1;
-			}
-			return cmd_forecast(client, *lat, *lon, units, periods);
+	if ((command == "forecast" || command == "current") && positional.size() == 2) {
+		const std::optional<double> lat = parse_double_strict(positional[0]);
+		const std::optional<double> lon = parse_double_strict(positional[1]);
+		if (!lat || !lon) {
+			std::cerr << "Invalid coordinates\n";
+			return 1;
 		}
-		if (command == "current" && positional.size() == 2) {
-			const std::optional<double> lat = parse_double_strict(positional[0]);
-			const std::optional<double> lon = parse_double_strict(positional[1]);
-			if (!lat || !lon) {
-				std::cerr << "Invalid coordinates\n";
-				return 1;
-			}
-			return cmd_current(client, *lat, *lon);
-		}
-		if (command == "alerts" && positional.size() == 1) {
-			return cmd_alerts(client, positional[0], limit);
-		}
-	} catch (const std::exception& ex) {
-		std::cerr << "Invalid argument: " << ex.what() << '\n';
-		return 1;
+		return command == "forecast" ? cmd_forecast(client, *lat, *lon, units, periods)
+									 : cmd_current(client, *lat, *lon);
+	}
+	if (command == "alerts" && positional.size() == 1) {
+		return cmd_alerts(client, positional[0], limit);
 	}
 
 	print_usage();
+	return 1;
+} catch (const std::exception& ex) {
+	std::cerr << "Invalid argument: " << ex.what() << '\n';
 	return 1;
 }
