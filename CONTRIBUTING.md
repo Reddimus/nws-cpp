@@ -44,6 +44,11 @@ Always run `make format && make lint` and `npx --yes markdownlint-cli2 "**/*.md"
 before opening a pull request. If your `clang-format` binary lives at a custom
 path, pass `CLANG_FORMAT=/path/to/clang-format`.
 
+With Python 3.8+ installed, `make test CMAKE_ARGS="-DNWS_BUILD_CLI=ON"` also
+checks CLI arguments against local fixtures. If the `openssl` command is
+available, CTest generates a temporary certificate for a loopback HTTPS
+redirect test. Neither test contacts the NWS API.
+
 ## Sanitizers (ASan + UBSan and TSan)
 
 Run non-recoverable AddressSanitizer + UndefinedBehaviorSanitizer checks in a

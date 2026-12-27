@@ -1,11 +1,6 @@
 {
   "versions": [
     {
-      "version": "0.5.1",
-      "port-version": 0,
-      "path": "$/ports/nws-cpp"
-    },
-    {
       "version": "0.5.0",
       "port-version": 0,
       "git-tree": "e87df0c51cf355ca17e8cbd3edcbeb0bb17b0943"

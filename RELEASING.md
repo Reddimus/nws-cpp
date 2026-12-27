@@ -48,15 +48,17 @@ blind spots do not accumulate across releases.
 1. Run local gates on the release candidate:
 
    ```sh
-   make build
-   make test
+   make test CMAKE_ARGS="-DNWS_BUILD_CLI=ON -DNWS_WARNINGS_AS_ERRORS=ON"
    make lint
+   make docs
+   make consumers
    npx --yes markdownlint-cli2 "**/*.md"
    ```
 
 2. Confirm `CMakeLists.txt` `PROJECT_VERSION`, `docs/Doxyfile` `PROJECT_NUMBER`,
-   `vcpkg.json`, `ports/nws-cpp/vcpkg.json`, and `Formula/nws-cpp.rb` URLs match
-   `X.Y.Z`, and confirm `CHANGELOG.md` contains a populated `## [X.Y.Z]` section.
+   and the root `vcpkg.json` match `X.Y.Z`. Check that `CHANGELOG.md` contains a
+   populated `## [X.Y.Z]` section. Keep the README installation examples,
+   Homebrew formula, vcpkg port, and registry on the last published release.
 3. Merge the release preparation pull request to the default branch and confirm
    CI passes on Linux, macOS, and Windows.
 4. Tag and push `vX.Y.Z`:
@@ -66,8 +68,9 @@ blind spots do not accumulate across releases.
    git push origin vX.Y.Z
    ```
 
-5. Populate the `vX.Y.Z` source archive SHA-256/SHA-512 checksums in
-   `Formula/nws-cpp.rb`, `ports/nws-cpp/portfile.cmake`, and `versions/` via a
-   post-tag follow-up pull request.
+5. Download the published `vX.Y.Z` source archive and compute its SHA-256 and
+   SHA-512 checksums. In one follow-up pull request, update the README
+   installation examples, `Formula/nws-cpp.rb` URL and SHA-256, the version and
+   SHA-512 in `ports/nws-cpp/`, and the registry entries in `versions/`.
 6. Verify `.github/workflows/release.yml` publishes the GitHub Release with the
    expected notes and `docs.yml` deploys the updated API reference.

@@ -68,7 +68,7 @@ format:
 # Build Doxygen API documentation (warnings fail the build)
 docs:
 	@if command -v $(DOXYGEN) >/dev/null 2>&1; then \
-		$(DOXYGEN) docs/Doxyfile; \
+		$(DOXYGEN) docs/Doxyfile && \
 		echo "Documentation built in docs/html/index.html"; \
 	else \
 		echo "$(DOXYGEN) not found. Install doxygen to build API documentation."; \

@@ -102,6 +102,27 @@ double km_to_miles(double km) noexcept {
 	return km * 0.621371;
 }
 
+namespace {
+constexpr std::optional<double> meters_per_unit(Unit unit) noexcept {
+	switch (unit) {
+		case Unit::Millimeter:
+			return 0.001;
+		case Unit::Centimeter:
+			return 0.01;
+		case Unit::Inch:
+			return 0.0254;
+		case Unit::Meter:
+			return 1.0;
+		case Unit::Kilometer:
+			return 1000.0;
+		case Unit::Mile:
+			return 1609.344;
+		default:
+			return std::nullopt;
+	}
+}
+} // namespace
+
 std::optional<double> convert(double value, Unit from, Unit to) noexcept {
 	if (from == to) {
 		return value;
@@ -174,24 +195,6 @@ std::optional<double> convert(double value, Unit from, Unit to) noexcept {
 	}
 
 	// Length (all 6 length units convert transitively via meters)
-	auto meters_per_unit = [](Unit u) noexcept -> std::optional<double> {
-		switch (u) {
-			case Unit::Millimeter:
-				return 0.001;
-			case Unit::Centimeter:
-				return 0.01;
-			case Unit::Inch:
-				return 0.0254;
-			case Unit::Meter:
-				return 1.0;
-			case Unit::Kilometer:
-				return 1000.0;
-			case Unit::Mile:
-				return 1609.344;
-			default:
-				return std::nullopt;
-		}
-	};
 	const std::optional<double> from_m = meters_per_unit(from);
 	const std::optional<double> to_m = meters_per_unit(to);
 	if (from_m && to_m) {

@@ -95,7 +95,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   parser only matched CLI's `MAXIMUM`/`MINIMUM` labels and fell through
   to `unrecognized CLI/CF6 product layout` on every CF6 input — the
   consumer nws-data ingester silently produced 0 rows with
-  `source='nws_api_cf6'` in production. CF6 routing now triggers on the
+  `source="nws_api_cf6"` in production. CF6 routing now triggers on the
   `WS FORM: F-6` banner and parses the fixed-width tabular layout (`DY
   MAX MIN AVG …`), extracting station from the `CF6XXX` header line,
   month/year from the metadata block, and returning the most recent day

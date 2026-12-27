@@ -185,7 +185,7 @@ make clean          # Remove build and documentation artifacts
 **CMake `find_package`:**
 
 ```cmake
-find_package(nws 0.5.1 CONFIG REQUIRED)
+find_package(nws 0.5.0 CONFIG REQUIRED)
 target_link_libraries(myapp PRIVATE nws::nws)
 ```
 
@@ -193,7 +193,7 @@ target_link_libraries(myapp PRIVATE nws::nws)
 
 ```cmake
 FetchContent_Declare(nws-cpp
-    URL https://github.com/Reddimus/nws-cpp/archive/refs/tags/v0.5.1.tar.gz
+    URL https://github.com/Reddimus/nws-cpp/archive/refs/tags/v0.5.0.tar.gz
 )
 FetchContent_MakeAvailable(nws-cpp)
 target_link_libraries(myapp PRIVATE nws::nws)
