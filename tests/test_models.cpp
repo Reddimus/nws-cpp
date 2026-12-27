@@ -10,28 +10,17 @@
 #include <sstream>
 #include <string>
 #include <variant>
-#include <vector>
 
 namespace nws {
 namespace {
 
-// Helper to load fixture files as raw string bodies (the Glaze
-// deserializers take std::string_view, no need for a parsed AST).
 std::string load_fixture(const std::string& filename) {
-	const std::vector<std::string> paths = {
-		"../tests/fixtures/" + filename,
-		"../../tests/fixtures/" + filename,
-		"tests/fixtures/" + filename,
-	};
-	for (const std::string& path : paths) {
-		std::ifstream f(path);
-		if (f.good()) {
-			std::ostringstream ss;
-			ss << f.rdbuf();
-			return ss.str();
-		}
-	}
-	return {};
+	const std::string path = NWS_FIXTURES_DIR "/" + filename;
+	std::ifstream file(path, std::ios::binary);
+	EXPECT_TRUE(file.is_open()) << "Cannot open fixture " << path;
+	std::ostringstream body;
+	body << file.rdbuf();
+	return body.str();
 }
 
 // ===== QuantitativeValue =====
@@ -88,9 +77,6 @@ TEST(QuantitativeValueTest, FromJsonMinMax) {
 
 TEST(PointTest, FromJsonFixture) {
 	const std::string body = load_fixture("point_response.json");
-	if (body.empty()) {
-		GTEST_SKIP() << "Fixture not found";
-	}
 
 	PointResponse point;
 	Result<void> r = deserialize_point_response(body, point);
@@ -120,9 +106,6 @@ TEST(PointTest, DefaultConstruction) {
 
 TEST(ForecastTest, FromJsonFixture) {
 	const std::string body = load_fixture("forecast_response.json");
-	if (body.empty()) {
-		GTEST_SKIP() << "Fixture not found";
-	}
 
 	ForecastResponse forecast;
 	Result<void> r = deserialize_forecast_response(body, forecast);
@@ -155,9 +138,6 @@ TEST(ForecastPeriodTest, DefaultConstruction) {
 
 TEST(ObservationTest, FromJsonFixture) {
 	const std::string body = load_fixture("observation_response.json");
-	if (body.empty()) {
-		GTEST_SKIP() << "Fixture not found";
-	}
 
 	ObservationResponse obs;
 	Result<void> r = deserialize_observation_response(body, obs);
@@ -190,9 +170,6 @@ TEST(ObservationTest, DefaultConstruction) {
 
 TEST(StationTest, FromJsonFixture) {
 	const std::string body = load_fixture("station_response.json");
-	if (body.empty()) {
-		GTEST_SKIP() << "Fixture not found";
-	}
 
 	StationResponse station;
 	Result<void> r = deserialize_station_response(body, station);

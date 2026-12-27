@@ -23,8 +23,41 @@ make test
 ```
 
 Use CMake 3.31+ (Ubuntu 24.04's apt package 3.28 is too old; GitHub runners and
-Homebrew ship 3.31+). Windows builds use vcpkg; see `.github/workflows/ci.yml`
-for the exact PowerShell steps.
+Homebrew ship 3.31+).
+
+## Windows 11 and Ubuntu on WSL
+
+Run these commands from the repository root. Each platform needs its own build directory.
+
+### Windows 11 or later (x64)
+
+Install Visual Studio 2022 17.8+ with **Desktop development with C++**, Git, Python 3,
+Ninja and CMake 3.31+. In an x64 Developer PowerShell, set `VCPKG_ROOT` to a
+[bootstrapped vcpkg checkout](https://learn.microsoft.com/vcpkg/get_started/get-started).
+CMake installs dependencies from `vcpkg.json` on the first configure.
+
+```powershell
+cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DNWS_BUILD_CLI=ON
+cmake --build build-windows --parallel 4
+ctest --test-dir build-windows --output-on-failure
+```
+
+### Ubuntu on WSL 2
+
+Clone with Linux Git under `~/src` and use Ubuntu's compiler and CMake 3.31+.
+Ubuntu 26.04 includes a suitable CMake. On 24.04, run `pipx install cmake` after installing
+the packages below, then `export PATH="$HOME/.local/bin:$PATH"` before configuring.
+
+```bash
+sudo apt update
+sudo apt install build-essential git cmake ninja-build pkg-config python3 pipx \
+  libcurl4-openssl-dev openssl
+cmake -S . -B build-wsl -G Ninja -DCMAKE_BUILD_TYPE=Release -DNWS_BUILD_CLI=ON
+cmake --build build-wsl --parallel 4
+ctest --test-dir build-wsl --output-on-failure
+```
 
 ## Local Workflow
 

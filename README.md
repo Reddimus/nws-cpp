@@ -150,6 +150,8 @@ Every endpoint in the pinned [OpenAPI v3.12.2 specification](https://api.weather
 
 ## Building & Integration
 
+[Build and test from source on Windows 11 or Ubuntu under WSL 2](CONTRIBUTING.md#windows-11-and-ubuntu-on-wsl).
+
 ### Local Make Targets
 
 ```bash

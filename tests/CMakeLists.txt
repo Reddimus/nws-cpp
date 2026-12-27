@@ -18,6 +18,7 @@ target_link_libraries(nws_tests PRIVATE
     GTest::gtest_main GTest::gmock
 )
 target_compile_definitions(nws_tests PRIVATE
+    NWS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     NWS_FUZZ_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus"
 )
 nws_apply_warnings(nws_tests)
