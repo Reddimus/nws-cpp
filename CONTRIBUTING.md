@@ -13,10 +13,10 @@ cd nws-cpp
 
 # Ubuntu 24.04 build dependencies
 sudo apt install -y build-essential pkg-config clang-format \
-    libssl-dev libcurl4-openssl-dev doxygen
+    libssl-dev libcurl4-openssl-dev doxygen graphviz
 
 # macOS build dependencies
-brew install cmake curl clang-format doxygen
+brew install cmake curl clang-format doxygen graphviz
 
 make build
 make test

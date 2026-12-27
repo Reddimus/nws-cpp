@@ -11,7 +11,11 @@ int main(int argc, char** argv) {
 	nws::HttpClient client(
 		{.base_url = argv[1], .timeout = std::chrono::seconds{5}, .verify_ssl = false});
 	const nws::Result<nws::HttpResponse> secure = client.get("/secure");
-	if (!secure || secure->status_code != 200 || secure->body != "ok") {
+	if (!secure) {
+		std::cerr << "HTTPS redirect failed: " << secure.error().message << '\n';
+		return 1;
+	}
+	if (secure->status_code != 200 || secure->body != "ok") {
 		std::cerr << "Expected the HTTPS redirect to succeed\n";
 		return 1;
 	}

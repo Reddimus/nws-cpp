@@ -22,9 +22,11 @@ def serve(bodies, redirects=None, tls=None):
             if redirects and self.path in redirects:
                 self.send_response(302)
                 self.send_header("Location", redirects[self.path])
+                self.send_header("Content-Length", "0")
                 self.end_headers()
             elif self.path in bodies:
                 self.send_response(200)
+                self.send_header("Content-Length", str(len(bodies[self.path])))
                 self.end_headers()
                 self.wfile.write(bodies[self.path])
             else:
