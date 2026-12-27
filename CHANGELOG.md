@@ -22,6 +22,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Forecast period fallback** (`src/models/forecast.cpp`): avoid returning early from `populate_forecast_period()` if numeric `windSpeed` formatting fails, preserving remaining period fields.
 - **Installed CMake package floor** (`cmake/nwsConfig.cmake.in`): enforce `find_dependency(CURL 7.85)` to match the top-level `CMakeLists.txt` requirement.
 
+### Documentation
+
+- Add separate build and test instructions for native Windows 11 x64 and
+  Ubuntu 24.04 or 26.04 on WSL 2 in `CONTRIBUTING.md`.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
